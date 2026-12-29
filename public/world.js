@@ -87,7 +87,7 @@ const World = (() => {
   // 상자. s: 텍스처 배율(1/m), ls: 면별 층 [x1,x0,z1,z0,y1,y0], skip: 그리지 않을 면
   function box(x0, y0, z0, x1, y1, z1, opt = {}) {
     const o = { ...DEF, ...opt }, s = o.s || 1, w = x1 - x0, h = y1 - y0, d = z1 - z0, sk = o.skip || '';
-    mark(x0, y0, z0, x1, y1, z1, !sk.includes('T')); const wx = M.x, wz = M.z; // 세계 좌표 기준으로 무늬가 이어지게
+    mark(x0, y0, z0, x1, y1, z1, !sk.includes('T')); if (!DRAW) return; const wx = M.x, wz = M.z; // 세계 좌표 기준으로 무늬가 이어지게
     const f = (k, i, pts, n, ua, ub, va, vb) => {
       if (sk.includes(k)) return;
       const oo = o.ls ? { ...o, l: o.ls[i] } : o;
@@ -114,7 +114,7 @@ const World = (() => {
   function cyl(a, b, r0, r1, seg, opt = {}) {
     const o = { ...DEF, ...opt }, d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], len = Math.hypot(...d), u = d.map(v => v / len);
     const t = Math.abs(u[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
-    let e1 = [u[1] * t[2] - u[2] * t[1], u[2] * t[0] - u[0] * t[2], u[0] * t[1] - u[1] * t[0]]; const m = Math.hypot(...e1); e1 = e1.map(v => v / m); { const R = Math.max(r0, r1), lo = i => Math.min(a[i], b[i]) - R, hi = i => Math.max(a[i], b[i]) + R; mark(lo(0), lo(1), lo(2), hi(0), hi(1), hi(2)); }
+    let e1 = [u[1] * t[2] - u[2] * t[1], u[2] * t[0] - u[0] * t[2], u[0] * t[1] - u[1] * t[0]]; const m = Math.hypot(...e1); e1 = e1.map(v => v / m); { const R = Math.max(r0, r1), lo = i => Math.min(a[i], b[i]) - R, hi = i => Math.max(a[i], b[i]) + R; mark(lo(0), lo(1), lo(2), hi(0), hi(1), hi(2)); } if (!DRAW) return;
     const e2 = [u[1] * e1[2] - u[2] * e1[1], u[2] * e1[0] - u[0] * e1[2], u[0] * e1[1] - u[1] * e1[0]];
     const ring = k => { const q = k / seg * Math.PI * 2, c = Math.cos(q), s = Math.sin(q); return e1.map((v, i) => v * c + e2[i] * s); };
     for (let k = 0; k < seg; k++) {
@@ -123,7 +123,7 @@ const World = (() => {
     }
   }
   function lathe(prof, seg, opt = {}, cx = 0, cz = 0) { // prof: [[반지름, 높이], ...] 아래에서 위로
-    const o = { ...DEF, ...opt }, R = Math.max(...prof.map(p => p[0])); mark(cx - R, prof[0][1], cz - R, cx + R, prof[prof.length - 1][1], cz + R);
+    const o = { ...DEF, ...opt }, R = Math.max(...prof.map(p => p[0])); mark(cx - R, prof[0][1], cz - R, cx + R, prof[prof.length - 1][1], cz + R); if (!DRAW) return;
     for (let j = 0; j < prof.length - 1; j++) {
       const [r0, y0] = prof[j], [r1, y1] = prof[j + 1], ny = r0 - r1, nr = y1 - y0, m = Math.hypot(ny, nr) || 1;
       for (let k = 0; k < seg; k++) {

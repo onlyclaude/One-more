@@ -18,10 +18,11 @@ const AI = (() => {
   const heap = () => { const hp = [], hk = []; return { get n() { return hp.length; }, clear() { hp.length = hk.length = 0; },
     push(f, k) { let i = hp.length; hp.push(f); hk.push(k); while (i) { const p = (i - 1) >> 1; if (hp[p] <= f) break; hp[i] = hp[p]; hk[i] = hk[p]; i = p; } hp[i] = f; hk[i] = k; },
     pop() { const r = hk[0], f = hp.pop(), k = hk.pop(), n = hp.length; if (n) { let i = 0; for (; ;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && hp[c + 1] < hp[c]) c++; if (hp[c] >= f) break; hp[i] = hp[c]; hk[i] = hk[c]; i = c; } hp[i] = f; hk[i] = k; } return r; } }; };
+  const ST = Int32Array.from(DIR, d => d[0] + d[1] * GW), SX = Int32Array.from(DIR, d => d[0]);
   const FAR = 1e8, up = k => k % GW >= UP - 60, fields = W.STAIRS.flatMap(st => [true, false].map(rise => {
     const D = new Float32Array(GW * GH).fill(FAR), to = new Int32Array(GW * GH).fill(-1), done = new Uint8Array(GW * GH), q = heap();
     for (const [a, b] of link) if (up(b) === rise && Math.abs(ri(a % GW) * S - st.x - 2) < 2.5 && Math.abs(((a / GW) | 0) * S - st.door - st.s * 7) < 2) for (const k of [a, b]) { D[k] = 0; q.push(0, k); }
-    while (q.n) { const k = q.pop(); if (done[k]) continue; done[k] = 1; for (const [dx, dz, c] of DIR) { const m = k + dx + dz * GW; if (free[m] !== 1 || (dx && dz && (free[k + dx] !== 1 || free[k + dz * GW] !== 1))) continue; const g = D[k] + c * (near[m] ? 1.7 : 1); if (g < D[m]) { D[m] = g; to[m] = k; q.push(g, m); } } }
+    while (q.n) { const k = q.pop(); if (done[k]) continue; done[k] = 1; const e = D[k]; for (let i = 0; i < 8; i++) { const m = k + ST[i]; if (free[m] !== 1 || done[m] || (i > 3 && (free[k + SX[i]] !== 1 || free[k + ST[i] - SX[i]] !== 1))) continue; const g = Math.fround(e + (i > 3 ? 1.41 : 1) * (near[m] ? 1.7 : 1)); if (g < D[m]) { D[m] = g; to[m] = k; q.push(g, m); } } }
     return { rise, D, to };
   }));
   const ride = (a, b) => { const o = [], rise = up(b); let f = null, best = FAR; for (const q of fields) if (q.rise === rise && q.D[a] + q.D[b] < best) { best = q.D[a] + q.D[b]; f = q; } if (!f) return null; for (let k = a; k >= 0; k = f.to[k]) o.push(k); const e = o[o.length - 1]; o.push(rise ? e + UP : e - UP); const t = []; for (let k = b; k >= 0; k = f.to[k]) t.push(k); return o.concat(t.reverse()); };
@@ -140,7 +141,7 @@ const AI = (() => {
       const id = W.idAt(a.x, a.z), tr = a.trail[a.trail.length - 1]; if (!tr || tr.id !== id) { a.trail.push({ id, t0: a.clock, t1: a.clock }); if (a.trail.length > 14) a.trail.shift(); } else tr.t1 = a.clock;
       for (const o of G.people) if (o !== a && !o.gone && inView(a, o.x, o.z, 15, .15) && !W.hidden(a.x, a.z, o.x, o.z)) { const q = a.saw.get(o), oid = W.idAt(o.x, o.z); a.saw.set(o, { id: oid, t: a.clock, since: q && a.clock - q.t < 4 ? q.since : a.clock, was: q && q.id !== oid ? { id: q.id, t: q.t } : q && q.was }); if (o.ghost && !a.ghost && !a.odd && Math.hypot(o.x - a.x, o.z - a.z) < 8 && rand() < .006 + a.care * .008) a.odd = o; }
       const hunting = a.prey ||  a.next === 'fuse' || a.state === 'pick' || a.state === 'put';
-      if (!hunting && (a.ghost ? a.fake : a.carry) < G.maxCarry && !G.gateOpen && !a.scared) for (const f of G.fuses) if (!f.got && !a.skip.has(f) && inView(a, f.x, f.z, 5.2, .35) && !W.sight(a.x, a.z, f.x, f.z).solid && W.idAt(f.x, f.z) === id && rand() < (.35 + a.care * .45) * (a.ghost ? .5 : 1)) { a.goal = f; go(a, G, f.x, f.z, false, 'fuse'); break; }
+      if (!hunting && (a.ghost ? a.fake : a.carry) < G.maxCarry && !G.gateOpen && !a.scared) for (const f of G.fuses) if (!f.got && !a.skip.has(f) && inView(a, f.x, f.z, 6.5, .25) && !W.sight(a.x, a.z, f.x, f.z).solid && W.idAt(f.x, f.z) === id && rand() < (.35 + a.care * .45) * (a.ghost ? .5 : 1)) { a.goal = f; go(a, G, f.x, f.z, false, 'fuse'); break; }
       // 사람을 만나면 쳐다봄
       for (const o of G.people) { if (o === a || o.gone) continue; const d = Math.hypot(o.x - a.x, o.z - a.z); if (d < 4.2 && a.clock - (a.greet.get(o) ?? -99) > 16 && inView(a, o.x, o.z, 4.2, .2) && !W.sight(a.x, a.z, o.x, o.z).solid) { a.greet.set(o, a.clock); look(a, o.x, o.z, rr(.6, 1.8)); if (a.state === 'walk' && !a.run && rand() < .28) a.hold = rr(.4, 1.3); break; } }
       // 없는 색을 보면 굳었다가 달아남
