@@ -54,7 +54,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--exit);outline-o
 #dots .out i,#names .out i{background:#2a2f2e!important;opacity:.7}#names .out{text-decoration:line-through;opacity:.55}
 .ghosted #act{bottom:24px}
 .ghosted #dots span:first-child i{outline-color:#6b7370}.ghosted #pad,.ghosted #hint,.ghosted #where{display:none}
-#veil{position:fixed;inset:0;background:#020303;opacity:0;pointer-events:none;transition:opacity .55s}#veil.on{opacity:1;transition-duration:.09s}
+#veil{position:fixed;inset:0;background:#020303;opacity:0;pointer-events:none;transition:opacity .55s}#veil.on{opacity:1;transition-duration:.03s}#red{position:fixed;inset:0;background:radial-gradient(circle,#7a0a08,#2a0202);opacity:0;pointer-events:none}
 #dots span:first-child i{outline:2px solid #e9e6d6;outline-offset:1px;margin-right:4px}
 #tag{position:fixed;left:0;top:0;font-weight:800;font-size:16px;background:#0b1213b8;padding:2px 10px;border-radius:4px;opacity:0;pointer-events:none;white-space:nowrap}
 #tag.on{opacity:1}
@@ -86,11 +86,11 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--exit);outline-o
   <div id="tag"></div>
   <button id="act"><kbd class="kb">E</kbd><span id="actText"></span></button>
   <div id="top"><button id="bMap">안내도</button><button id="bSet">설정</button></div>
-  <div id="hint"><span class="kb">WASD 걷기, 화살표나 마우스 둘러보기, Shift 달리기(오래 못 달려요), F 손전등, E 줍기와 신고, M 안내도</span><span class="tc">왼쪽을 밀면 걷고, 오른쪽을 밀면 둘러봐요. 주황빛이 도는 퓨즈를 찾으세요</span></div>
+  <div id="hint"><span class="kb">WASD 걷기, 화살표나 마우스 둘러보기, Shift 달리기(오래 못 달려요), F 손전등, E 열기와 줍기, M 안내도</span><span class="tc">왼쪽을 밀면 걷고, 오른쪽을 밀면 둘러봐요. 퓨즈는 사물함이나 서랍 속에 숨어 있어요</span></div>
   <div id="wind" aria-hidden="true"><i></i></div>
   <div id="pad"><button id="bRun" aria-pressed="false">달리기</button><button id="bTorch" aria-pressed="true">손전등</button></div>
 </div>
-<div id="veil"></div>
+<div id="veil"></div><div id="red"></div>
 <div id="stick"><div id="knob"></div></div>
 <style>
 .sheet{position:fixed;inset:0;display:none;place-items:center;padding:14px;background:#050809c9;overflow:auto}
@@ -214,7 +214,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--exit);display:block}
 <section id="help" aria-label="규칙"><div>
   <h2>살아서 나가는 법</h2>
   <ul>
-    <li><img src="help1.jpg" alt="책상 위에서 주황빛이 나는 퓨즈"><h3>퓨즈를 찾아요</h3><p>주황빛이 도는 퓨즈가 지하부터 2층까지 흩어져 있어요. 자리는 판마다 바뀌어요. 한 번에 두 개까지 들어요.</p></li>
+    <li><img src="help1.jpg" alt="열린 사물함 안에 놓인 퓨즈"><h3>퓨즈를 찾아요</h3><p>사물함, 서랍, 상자 속에 숨어 있어요. 가까이에서 손전등을 끄면 틈으로 주황빛이 새어 나와요. 한 번에 두 개까지 들어요.</p></li>
     <li><img src="help2.jpg" alt="퓨즈를 끼운 현관 배전함"><h3>배전함에 끼워요</h3><p>현관 배전함에 여덟 개를 끼우면 정문이 열려요. 밖으로 나가면 살아요.</p></li>
     <li><img src="help3.jpg" alt="손전등을 든 두 사람"><h3>귀신을 의심해요</h3><p>한 명은 귀신이에요. 그림자가 없거나, 발소리가 늦거나, 손전등이 깜빡여요.</p></li>
     <li><img src="help4.jpg" alt="쓰러진 사람 옆의 켜진 손전등"><h3>신고하고 투표해요</h3><p>쓰러진 사람을 보면 신고해요. 정해진 문장으로 이야기하고 한 명을 뽑아 쫓아내요.</p></li>

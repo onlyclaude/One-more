@@ -90,11 +90,11 @@
   const self = { i: 0, get x() { return me.x; }, get z() { return me.z; }, get gone() { return G.dead || G.dying > 0; } }, person = i => i === 0 ? self : G.agents[i - 1];
   function newGame(m) { // m: 서버가 보낸 시작 소식. 없으면 제목 화면용 빈 판
     M = null; draft = null; meetT = 0; sure = undefined; target = null; const cols = m ? m.cols.map(c => COLORS[c]) : [COLORS[0]]; if (m) { NEED = m.need; HOLD = m.hold; }
-    G = { mine: cols[0], agents: cols.slice(1).map((color, i) => ({ i: i + 1, id: i, color, x: 28, z: 34, yaw: 0, head: 0, stride: 0, amp: 0, torch: true, run: false, bare: false, grab: false, hid: true, gone: false })), bodies: [], scenes: [], stains: [], known: m ? m.known.map(i => cols[i][0]) : [], fresh: [], odd: COLORS[m ? m.ac : 1], dead: false, out: false, dying: 0, killer: null, watch: 0, fuses: m ? m.f.map(fuse) : [], carry: 0, placed: m ? m.placed : 0, put: 0, power: 0, gate: 0, t: m ? m.tm : 0, seen: 0, app: null, trail: [], snaps: [], late: [], lag: 0, sounds: [], off: null, clock: null, jit: 0, q: m ? m.q : 0, live: !!m, sent: 0, busy: 0 };
+    G = { mine: cols[0], agents: cols.slice(1).map((color, i) => ({ i: i + 1, id: i, color, x: 28, z: 34, yaw: 0, head: 0, stride: 0, amp: 0, torch: true, run: false, bare: false, grab: false, hid: true, gone: false })), bodies: [], scenes: [], stains: [], known: m ? m.known.map(i => cols[i][0]) : [], fresh: [], odd: COLORS[m ? m.ac : 1], dead: false, out: false, dying: 0, killer: null, watch: 0, fuses: m ? m.f.map(fuse) : [], opened: new Map(m ? m.o.map(i => [i, -9]) : []), lit: new Map(), hint: [], peek: null, carry: 0, placed: m ? m.placed : 0, put: 0, power: 0, gate: 0, t: m ? m.tm : 0, seen: 0, app: null, trail: [], snaps: [], late: [], lag: 0, sounds: [], off: null, clock: null, jit: 0, q: m ? m.q : 0, live: !!m, sent: 0, busy: 0 };
     document.body.classList.remove('ghosted'); $('veil').classList.remove('on'); $('act').classList.remove('on'); $('act').dataset.t = '';
     W.gateOpen = false; room = null; statueA = Math.PI; statueSeen = false; Gimmick.reset(m ? m.cols.length : 6); if (!m || !m.re) { visited.clear(); steps = 0; } const at = m ? { x: m.x, z: m.z, yaw: m.y } : W.spawn; Object.assign(me, at, { pitch: 0, vx: 0, vz: 0, torchOn: true, torch: 1, tyaw: at.yaw, tpitch: 0, wind: 1, spent: false, rest: 0 }); roster(); setRun(false); $('bTorch').setAttribute('aria-pressed', true); goal(); if (baked) bake();
   }
-  const fuse = f => ({ id: f[0], x: f[1], y: f[2], z: f[3], a: f[4], got: false });
+  const fuse = f => ({ id: f[0], x: f[1], y: f[2], z: f[3], a: f[4], got: false, box: f[5] });
   let baked = false; const gateItems = () => { const o = G.gate * G.gate * (3 - 2 * G.gate) * 1.35, r = [{ mesh: 'leaf', m: put3(27, 0, 37.92, -o) }, { mesh: 'leaf', m: put3(29, 0, 37.92, Math.PI + o) }]; if (!W.gateOpen) r.push({ mesh: 'chain', m: put3(28, 0, 37.92, Math.PI) }); return r; };
   const bake = () => { baked = true; Engine.bakeMoon([{ mesh: 'statue', m: put3(W.STATUE.x, .95, W.STATUE.z, 0) }, ...gateItems()]); };
   function goal() { $('goal').textContent = G.dead ? `${G.out ? '먼저 빠져나왔다' : `배전함 ${G.placed} / ${NEED}`}, 구경하는 사람: ${G.watching ? G.watching.color[0] : ''}` : W.gateOpen ? '정문이 열렸다. 밖으로 나가기' : `배전함 ${G.placed} / ${NEED}` + (G.carry ? `, 가진 퓨즈 ${G.carry}개` : ''); }
@@ -123,6 +123,7 @@
       case 'begin': net.back = net.wiped = false; release(); newGame(m); start(); break;
       case 's': snap(m); break;
       case 'fu': { const f = G.fuses.find(f => f.id === m.i); if (f) f.got = true; break; } case 'fa': G.fuses.push(...m.f.map(fuse)); break;
+      case 'op': if (!G.opened.has(m.i)) G.opened.set(m.i, G.t); if (m.f) G.fuses.push(fuse(m.f)); else if (G.mineOpen === m.i && W.BOXES[m.i].k < 2 && Math.random() < .08) G.peek = { b: W.BOXES[m.i], t: 0 }; break;
       case 'pl': G.placed = m.n; goal(); break; case 'gate': W.gateOpen = true; G.placed = NEED; goal(); break;
       case 'kl': seize(m); break; case 'tp': Object.assign(me, { x: m.x, z: m.z, vx: 0, vz: 0 }); G.q = m.q; break;
       case 'dead': enterShade(); goal(); break; case 'esc': G.out = true; enterShade(); goal(); break;
@@ -133,7 +134,7 @@
   // 0.1초마다 오는 소식을 모아 두고, 아주 조금 늦게 재생해서 부드럽게 이어 그림
   function snap(m) {
     if (!G.live) return; const t = now(), D = G.late; D.push([t, t - m.k]); while (D.length > 2 && t - D[0][0] > 4000) D.shift(); G.off = Math.min(...D.map(q => q[1])); const l = D.map(q => q[1] - G.off).sort((a, b) => a - b); G.jit = l[Math.floor((l.length - 1) * .92)]; G.snaps.push({ T: m.k, e: new Map(m.e.map(e => [e[0], e])), a: m.a }); while (G.snaps.length > 14) G.snaps.shift();
-    if (performance.now() > G.busy) { G.carry !== m.c && ((G.carry = m.c), goal()); G.put = m.u; } if (m.v) G.sounds.push(...m.v); if (m.b) for (const b of m.b) if (!G.bodies.some(q => q.id === b[0])) G.bodies.push(corpseOf(b));
+    if (performance.now() > G.busy) { G.carry !== m.c && ((G.carry = m.c), goal()); G.put = m.u; } G.hint = m.h || []; if (m.v) G.sounds.push(...m.v); if (m.b) for (const b of m.b) if (!G.bodies.some(q => q.id === b[0])) G.bodies.push(corpseOf(b));
   }
   const corpseOf = b => ({ id: b[0], who: b[1], x: b[2], z: b[3], fx: b[4], fz: b[5], yaw: b[6], torch: !!b[7], color: b[1] ? G.agents[b[1] - 1].color : G.mine }), turnTo = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
   function motion(dt) {
@@ -149,7 +150,7 @@
   // ---- 잡아먹히는 장면 ----
   function seize(m) {
     const by = person(m.k), mine = m.v === 0, body = corpseOf(m.b); Object.assign(by, { x: m.kx, z: m.kz }); G.scenes.push({ by, x: m.x, z: m.z, t: 0, mine, color: body.color, bit: false, ang: Math.atan2(m.x - m.kx, m.z - m.kz), body });
-    if (mine) { G.carry = 0; G.put = 0; G.dying = BITE + .5; G.killer = by; release(); setRun(false); if (mode !== 'play') show('play'); goal(); }
+    if (mine) { G.carry = 0; G.put = 0; G.dying = BITE + .8; G.killer = by; release(); setRun(false); if (mode !== 'play') show('play'); goal(); }
   }
   function bite(s) {
     s.bit = true; if (!G.bodies.some(q => q.id === s.body.id)) G.bodies.push(s.body); const { x, z } = s, put = (mesh, m) => { G.stains.push({ mesh, m }); if (G.stains.length > 90) G.stains.shift(); };
@@ -157,7 +158,9 @@
     // 가까운 벽에도 튐
     for (const [dx, dz, a] of [[1, 0, -Math.PI / 2], [-1, 0, Math.PI / 2], [0, 1, Math.PI], [0, -1, 0]]) for (let k = 0; k < 2; k++) { const line = dx ? (dx > 0 ? Math.ceil(x) : Math.floor(x)) + dx * k : (dz > 0 ? Math.ceil(z) : Math.floor(z)) + dz * k, dist = Math.abs(line - (dx ? x : z)); if (dist > 1.7) break; const off = (Math.random() - .5) * .5, wx = dx ? line : x + off, wz = dz ? line : z + off; if (!W.sight(x, z, wx + dx * .05, wz + dz * .05).solid) continue; for (let q = 0; q < 3; q++) { const o = (Math.random() - .5) * .9, px = dx ? line - dx * .092 : wx + o, pz = dz ? line - dz * .092 : wz + o, e = dx ? pz : px, r = .3; if (Math.floor(e - r) !== Math.floor(e + r) && (!W.sight(x, z, dx ? wx + dx * .05 : e - r, dz ? wz + dz * .05 : e - r).solid || !W.sight(x, z, dx ? wx + dx * .05 : e + r, dz ? wz + dz * .05 : e + r).solid)) continue; const m = put3(px, .55 + Math.random() * .75, pz, a, .5 + Math.random() * .6); put('wall' + q % 2, m); } break; }
   }
-  function scenes(dt) { for (const s of G.scenes) { s.t += dt; if (!s.bit && s.t >= BITE) bite(s); } if (G.scenes.some(s => s.t >= SCENE)) G.scenes = G.scenes.filter(s => s.t < SCENE); }
+  // 불이 꺼진 사이에 둘레를 도는 발소리 [시각, 옆, 앞]
+  const PACE = [[1.0, 2.2, 1.6], [1.12, -1.7, 1.2], [1.24, 1.2, -1.8], [1.36, -1, -2.1], [1.5, -.6, -1.3], [1.6, .4, -1.1], [1.72, .5, .9], [1.84, -.6, .8], [1.95, 0, .7]];
+  function scenes(dt) { for (const s of G.scenes) { s.t += dt; s.n ||= 0; while (opt.gore && s.n < PACE.length && s.t >= PACE[s.n][0]) { const q = PACE[s.n++]; if (s.mine || (!G.dead && watching(s))) Sound.ring(W.surface(s.x, s.z), W.rx(s.x) + q[1], s.z + q[2], W.height(s.x, s.z)); } if (!s.bit && s.t >= BITE) bite(s); } if (G.scenes.some(s => s.t >= SCENE)) G.scenes = G.scenes.filter(s => s.t < SCENE); }
 
   // ---- 신고, 회의, 투표 ----
   const jo = (w, a, b) => w + ((w.charCodeAt(w.length - 1) - 44032) % 28 ? a : b), colorOf = p => p === self ? G.mine : p.color, nameOf2 = p => colorOf(p)[0], roomName = i => W.ROOMS[i] ? W.ROOMS[i].name : '바깥';
@@ -202,27 +205,27 @@
     const l = alive(); if (!l.length) return; const a = l[((G.watch % l.length) + l.length) % l.length], k = 1 - Math.exp(-dt * 5); let d = 2.3; while (d > .5 && W.hidden(a.x, a.z, a.x - Math.sin(a.yaw) * d, a.z + Math.cos(a.yaw) * d)) d -= .2; d -= .15;
     const X = W.rx(a.x), Y = 1.7 + W.height(a.x, a.z); cam.lx = a.x; cam.lz = a.z; if (Math.hypot(cam.x - X, cam.z - a.z) > 6) { cam.x = X; cam.z = a.z; cam.y = Y; cam.yaw = a.yaw; } cam.y += (Y - cam.y) * k; cam.x += (X - Math.sin(a.yaw) * d - cam.x) * k; cam.z += (a.z + Math.cos(a.yaw) * d - cam.z) * k; cam.yaw += Math.atan2(Math.sin(a.yaw - cam.yaw), Math.cos(a.yaw - cam.yaw)) * k; if (G.watching !== a) { G.watching = a; goal(); }
   }
-  const enterShade = () => { G.dying = 0; G.dead = true; me.torch = 0; G.watch = 0; Object.assign(cam, { x: -99, z: -99, lx: me.x, lz: me.z }); $('actText').textContent = '다음 사람 보기'; $('act').dataset.t = 'watch'; $('act').classList.remove('info', 'alarm'); $('act').classList.add('on'); document.body.classList.add('ghosted'); roster(); };
+  const enterShade = () => { $('red').style.opacity = 0; G.dying = 0; G.dead = true; me.torch = 0; G.watch = 0; Object.assign(cam, { x: -99, z: -99, lx: me.x, lz: me.z }); $('actText').textContent = '다음 사람 보기'; $('act').dataset.t = 'watch'; $('act').classList.remove('info', 'alarm'); $('act').classList.add('on'); document.body.classList.add('ghosted'); roster(); };
   // ---- 줍기, 끼우기, 신고하기 ----
   function findTarget() {
     for (const b of G.bodies) if (!W.gateOpen && Math.min(Math.hypot(b.x - me.x, b.z - me.z), Math.hypot(b.fx - me.x, b.fz - me.z)) < 2.1 && !W.sight(me.x, me.z, b.fx, b.fz).solid) return b;
     const near = (x, z, R) => { const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz); return d < R && (d < .7 || (dx * Math.sin(me.yaw) - dz * Math.cos(me.yaw)) / d > .55) && !W.sight(me.x, me.z, x, z).solid ? d : 0; };
     let best = null, bd = 9; for (const f of G.fuses) if (!f.got && !W.gateOpen) { const d = near(f.x, f.z, 1.75); if (d && d < bd) { bd = d; best = f; } }
-    if (best && G.carry >= HOLD) best = 'full'; if (!best && G.carry && !G.put && !W.gateOpen && near(P.x - .1, P.z, 2)) best = 'panel'; return best;
+    if (best && G.carry >= HOLD) best = 'full'; if (!best && !W.gateOpen) { let k = 9; for (const b of W.BOXES) if (!G.opened.has(b.id) && W.fl(b.cx) === W.fl(me.x)) { const d = near(b.cx, b.cz, 1.7); if (d && d < k && !W.sight(me.x, me.z, b.sx, b.sz).win) { k = d; best = b; } } } if ((!best || best.sx !== undefined) && G.carry && !G.put && !W.gateOpen && near(P.x - .1, P.z, 2)) best = 'panel'; return best;
   }
   function act() {
     if (mode !== 'play' || !G.live) return; if (G.dead) { G.watch++; return; } if (!target || target === 'full') return;
-    if (target.fx !== undefined) send({ t: 'act', k: 'rep', i: target.id }); else if (target === 'panel') { G.put = 1; G.busy = performance.now() + 400; send({ t: 'act', k: 'put' }); } else { target.got = true; G.carry++; G.busy = performance.now() + 500; send({ t: 'act', k: 'pick', i: target.id }); } target = null; goal();
+    if (target.fx !== undefined) send({ t: 'act', k: 'rep', i: target.id }); else if (target.sx !== undefined) { G.opened.set(target.id, G.t); G.mineOpen = target.id; send({ t: 'act', k: 'open', i: target.id }); } else if (target === 'panel') { G.put = 1; G.busy = performance.now() + 400; send({ t: 'act', k: 'put' }); } else { target.got = true; G.carry++; G.busy = performance.now() + 500; send({ t: 'act', k: 'pick', i: target.id }); } target = null; goal();
   }
   // 매 화면마다: 사람들 움직임, 장면, 단추
   function play(dt) {
     G.t += dt; motion(dt); scenes(dt); if (W.gateOpen && G.gate < 1) { G.power = Math.min(1, G.power + dt * .5); G.gate = Math.min(1, G.gate + dt * .55); if (G.gate === 1) bake(); }
-    if (G.dead || G.dying) return shade(dt); if (mode !== 'play') return; target = findTarget(); const label = target && target.fx !== undefined ? '신고하기' : G.put ? '끼우는 중' : target === 'panel' ? '퓨즈 끼우기' : target === 'full' ? '두 개까지만 들 수 있어요' : target ? '퓨즈 줍기' : '';
+    if (G.dead || G.dying) return shade(dt); if (mode !== 'play') return; target = findTarget(); const label = target && target.fx !== undefined ? '신고하기' : G.put ? '끼우는 중' : target === 'panel' ? '퓨즈 끼우기' : target === 'full' ? '두 개까지만 들 수 있어요' : target && target.sx !== undefined ? `${W.BOXKIND[target.k].name} 열기` : target ? '퓨즈 줍기' : '';
     if ($('act').dataset.t !== label) { $('act').dataset.t = label; $('actText').textContent = label; $('act').classList.toggle('on', !!label); $('act').classList.toggle('info', target === 'full' || label === '끼우는 중'); $('act').classList.toggle('alarm', label === '신고하기'); }
   }
   // 죽는 순간과 그 뒤
   function shade(dt) {
-    if (G.dying > 0) { const k = G.killer, w = Math.atan2(k.x - me.x, -(k.z - me.z)) - me.yaw, sc = G.scenes.find(s => s.mine); me.yaw += Math.atan2(Math.sin(w), Math.cos(w)) * Math.min(1, dt * 9); me.pitch += ((sc ? -.34 + .5 * Math.min(1, Math.max(0, (sc.t - .55) / .65)) : 0) - me.pitch) * Math.min(1, dt * 6); me.vx = me.vz = 0; me.bob *= .9; $('act').classList.remove('on'); $('act').dataset.t = ''; if ((G.dying -= dt) < (opt.gore ? .5 : BITE)) $('veil').classList.add('on');
+    if (G.dying > 0) { const k = G.killer, w = Math.atan2(k.x - me.x, -(k.z - me.z)) - me.yaw, sc = G.scenes.find(s => s.mine); me.yaw += Math.atan2(Math.sin(w), Math.cos(w)) * Math.min(1, dt * 9); me.pitch += ((sc && !opt.gore ? -.2 : 0) - me.pitch) * Math.min(1, dt * 9); me.vx = me.vz = 0; me.bob *= .9; $('act').classList.remove('on'); $('act').dataset.t = ''; if ((G.dying -= dt) < (opt.gore ? .8 : BITE)) $('veil').classList.add('on'); const red = sc && opt.gore ? sc.t - BITE : -1; $('red').style.opacity = red > -.02 ? Math.max(0, .85 * (1 - Math.max(0, red - .13) / .5)) : 0;
       if (G.dying <= 0) { enterShade(); goal(); setTimeout(() => $('veil').classList.remove('on'), 500); } return; }
     follow(dt);
   }
@@ -230,7 +233,7 @@
   function finish(m) {
     release(); G.live = false; M = null; $('veil').classList.remove('on'); show('end'); const g = person(m.g).color[0], who = jo(g, '이', '가'), n = m.n; $('eTitle').textContent = { out: '학교를 빠져나왔다', others: '남은 사람들이 빠져나갔다', last: '둘만 남았다', dead: '아무도 나가지 못했다', vote: '귀신을 쫓아냈다' }[m.how]; if (m.how === 'others' && !n) $('eTitle').textContent = '아무도 나가지 못했다';
     $('eGhost').textContent = `${g}, ${CLUES[m.clue]}`; $('eOut').textContent = `${n}명`; $('eTime').textContent = `${Math.floor(m.tm / 60)}분 ${m.tm % 60}초`; $('eSteps').textContent = `${steps}걸음`; $('eSeen').textContent = G.seen ? `${G.odd[0]}, ${G.seen}번` : '마주치지 못함';
-    $('eLine').textContent = m.how === 'vote' ? `출석부에서 ${g}의 이름이 지워졌다. 처음부터 없던 이름이었다.` : m.how === 'last' ? `남은 불빛은 두 개. ${who} 손전등을 껐다.` : n ? `나온 사람은 ${NUM[n]} 명. 정문이 닫히는 소리는 ${NUM[n + 1]} 번 들렸다.` : `빈 교실에서 출석을 부르자 ${who} ${NUM[m.l.length]} 번 대답했다.`;
+    $('red').style.opacity = 0; $('eLine').textContent = m.how === 'vote' ? `출석부에서 ${g}의 이름이 지워졌다. 처음부터 없던 이름이었다.` : m.how === 'last' ? `남은 불빛은 두 개. ${who} 손전등을 껐다.` : n ? `나온 사람은 ${NUM[n]} 명. 정문이 닫히는 소리는 ${NUM[n + 1]} 번 들렸다.` : `빈 교실에서 출석을 부르자 ${who} ${NUM[m.l.length]} 번 대답했다.`;
     $('eList').replaceChildren(...m.l.map(([i, kind, name, fate]) => { const li = el('li'); li.append(dot(colorOf(person(i))), el('b', '', i ? kind === 2 ? '귀신' : kind === 1 ? 'AI 학생' : name : '나'), el('span', '', kind === 2 ? (fate === 1 ? '쫓겨남' : '') : FATE[m.how === 'vote' && !fate ? 0 : fate])); return li; })); $('eList').hidden = !!(link && link.solo);
     $('again').textContent = link && link.solo ? '다시 들어가기' : '대기실로'; $('home').hidden = false; $('again').focus();
   }
@@ -303,18 +306,19 @@
   }
   const ping = () => { if (link && !link.solo && performance.now() - net.lastPing > 2000) { net.lastPing = performance.now(); send({ t: 'ping', a: net.lastPing }); if (performance.now() - net.heard > 7000 && net.ws) { try { net.ws.close(); } catch { } } } };
   function draw() {
-    let eye, yaw, pitch, on = me.torchOn ? 1 : 0, roll = 0; const narrow = innerWidth < innerHeight;
+    let eye, yaw, pitch, on = me.torchOn ? 1 : 0, roll = 0, shake = null; const narrow = innerWidth < innerHeight;
     if (mode === 'title' || mode === 'help') { eye = [42.4, 1.28, 10.1]; yaw = -Math.PI / 2 + .02 + Math.sin(time * .13) * .025; pitch = .03 + Math.sin(time * .19) * .01; me.torch = 0; }
     else {
       const b = me.bob; eye = [W.rx(me.x), 1.56 + W.height(me.x, me.z) + Math.sin(me.stride * Math.PI) * .032 * b + Math.sin(time * 1.3) * .006, me.z]; yaw = me.yaw + Math.cos(me.stride * Math.PI / 2) * .004 * b; pitch = me.pitch; roll = -me.lean + Math.cos(me.stride * Math.PI / 2) * .004 * b;
-      if (G.dead) { eye = [cam.x, cam.y, cam.z]; yaw = cam.yaw; pitch = -.13; roll = 0; } me.torch += ((G.dead ? 0 : G.dying ? (Math.sin(time * 41) > -.6 ? .8 : .25) : on) - me.torch) * .35; if (me.torch < .01) me.torch = 0;
+      if (G.dead) { eye = [cam.x, cam.y, cam.z]; yaw = cam.yaw; pitch = -.13; roll = 0; } { const sc = opt.gore && !G.dead && G.scenes.find(s => s.mine || (s.t < BITE && watching(s))); if (sc) { const f = blackout(sc.t); me.torch = sc.mine ? f : on * Math.min(1, f); if (sc.mine && sc.t > 2.38) { const k = .05 * (1 - Math.min(1, Math.max(0, sc.t - 2.62) / .4)), n = Math.floor(time * 55); shake = [Math.sin(n * 12.9) * k * .5, Math.sin(n * 7.7 + 2) * k * .5]; } } else me.torch += ((G.dead ? 0 : G.dying ? .8 : on) - me.torch) * .35; } if (me.torch < .01) me.torch = 0;
     }
+    if (shake) { eye[0] += shake[0]; eye[1] += shake[1]; yaw += shake[0]; pitch += shake[1]; roll += shake[0] * .8; }
     const cp = Math.cos(pitch), dir = [Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp];
     me.tyaw += (yaw - me.tyaw) * .22; me.tpitch += (pitch - me.tpitch) * .22; const wob = .008 + me.bob * .014, ty = me.tyaw + Math.sin(me.stride * Math.PI / 2) * wob + Math.sin(time * .9) * .006, tp = me.tpitch - .035 + Math.sin(me.stride * Math.PI) * wob * .7 + Math.sin(time * 1.3) * .005, tc = Math.cos(tp);
-    const td = [Math.sin(ty) * tc, Math.sin(tp), -Math.cos(ty) * tc], tpos = [eye[0] + Math.cos(yaw) * .14, eye[1] - .2, eye[2] + Math.sin(yaw) * .14];
+    const td = [Math.sin(ty) * tc, Math.sin(tp), -Math.cos(ty) * tc], off = G.dying ? [.07, .06] : [.14, .2], tpos = [eye[0] + Math.cos(yaw) * off[0], eye[1] - off[1], eye[2] + Math.sin(yaw) * off[0]];
     const at = mode === 'title' || mode === 'help' || (mode === 'lobby' && !G.live) ? { x: 43, z: 10 } : G.dead ? { x: cam.lx, z: cam.lz } : me, here = W.fl(at.x), from = window.__nocull ? null : at;
     const f = flick(time), pw = G.power >= 1 ? 1 : G.power > 0 ? (Math.sin(time * 47) > .2 - G.power ? G.power : .03) : 0;
-    const items = [{ mesh: 'statue', m: put3(W.STATUE.x, .95, W.STATUE.z, statueA) }, ...gateItems()]; for (const q of G.fuses) if (!q.got) items.push({ mesh: 'fuseLie', m: put3(q.x, q.y, q.z, q.a) }); for (let k = 0; k < Math.min(NEED, G.placed); k++) items.push({ mesh: 'fuse', m: put3(...P.slots[k], 0) });
+    const items = [{ mesh: 'statue', m: put3(W.STATUE.x, .95, W.STATUE.z, statueA) }, ...gateItems()]; const boxLights = boxes(items, at, yaw); for (const q of G.fuses) if (!q.got) { let sx = 0, sz = 0; if (q.box !== undefined) { const b = W.BOXES[q.box], p = openness(b.id); if (p < .12) continue; if (b.k === 2) { sx = -Math.sin(b.a) * .32 * (1 - p); sz = -Math.cos(b.a) * .32 * (1 - p); } } items.push({ mesh: 'fuseLie', m: put3(q.x + sx, q.y, q.z + sz, q.a) }); } for (let k = 0; k < Math.min(NEED, G.placed); k++) items.push({ mesh: 'fuse', m: put3(...P.slots[k], 0) });
     const blobs = opt.gore ? G.stains.slice() : [], flares = [], spots = [];
     if (mode !== 'title') for (const s of G.scenes) devour(items, blobs, s);
     if (mode !== 'title') for (const b of G.bodies) corpse(items, spots, flares, b, eye);
@@ -330,7 +334,7 @@
     spots.sort((a, b) => a.d2 - b.d2); spots.length = Math.min(spots.length, beams);
     if (G.app && mode !== 'title') { const A = G.app; body(items, A.x, A.z, A.a, A.c[1], { stride: 0, amp: 0, head: 0, torch: null, breath: 0, glow: 1, fade: A.out ? Math.max(0, 1 - A.out / .2) : Math.min(1, A.t / .3) }); if (A.out) me.torch = Math.min(me.torch, .25 + Math.abs(Math.sin(time * 60)) * .6); }
     if (G.dead && mode === 'play') Sound.listener(cam.x, cam.y, cam.z, cam.yaw); else if (mode === 'play') Sound.listener(eye[0], eye[1], eye[2], me.yaw);
-    const lights = [...W.lights, ...G.fuses.filter(q => !q.got).map(q => ({ p: [q.x, q.y + .14, q.z], c: [.62, .3, .06], r: 1.5, b: [q.x - 2, q.z - 2, q.x + 2, q.z + 2], f: 1 })), { p: [P.x - .5, 1.5, P.z], c: W.gateOpen ? [.1, .5, .16] : [.5, .27, .05], r: 2.6, b: [31, 34, 34, 38], f: 0 }].filter(l => l.f !== 3 || G.power > 0).map(l => { const u = W.fl(l.p[0]), p = [W.rx(l.p[0]), l.p[1] + W.BY[u], l.p[2]]; return { ...l, p, d: Math.hypot(p[0] - eye[0], p[2] - eye[2]) - l.r + (u === here ? 0 : 14) }; }).sort((a, b) => a.d - b.d).slice(0, 4).map(l => { const m = l.f === 4 ? .72 + .2 * Math.sin(time * 11 + Math.sin(time * 7) * 2) + .08 * Math.sin(time * 29) : l.f === 3 ? pw : l.f === 2 ? f : l.f === 1 ? .85 + .15 * Math.sin(time * 3) : .8 + .2 * Math.sin(time * 2.1 + l.p[0]); return { ...l, k: l.c.map(v => v * m) }; });
+    const lights = [...W.lights, ...boxLights, ...G.fuses.filter(q => !q.got).map(q => ({ p: [q.x, q.y + .14, q.z], c: [.3, .14, .03], r: 1.1, b: [q.x - 2, q.z - 2, q.x + 2, q.z + 2], f: 1 })), { p: [P.x - .5, 1.5, P.z], c: W.gateOpen ? [.1, .5, .16] : [.5, .27, .05], r: 2.6, b: [31, 34, 34, 38], f: 0 }].filter(l => l.f !== 3 || G.power > 0).map(l => { const u = W.fl(l.p[0]), p = [W.rx(l.p[0]), l.p[1] + W.BY[u], l.p[2]]; return { ...l, p, d: Math.hypot(p[0] - eye[0], p[2] - eye[2]) - l.r + (u === here ? 0 : 14) }; }).sort((a, b) => a.d - b.d).slice(0, 4).map(l => { const m = l.f === 4 ? .72 + .2 * Math.sin(time * 11 + Math.sin(time * 7) * 2) + .08 * Math.sin(time * 29) : l.f === 3 ? pw : l.f === 2 ? f : l.f === 1 ? .85 + .15 * Math.sin(time * 3) : .8 + .2 * Math.sin(time * 2.1 + l.p[0]); return { ...l, k: l.c.map(v => v * m) }; });
     const dpr = Math.min(2, devicePixelRatio || 1);
     Engine.render({ eye, dir, roll, fov: narrow ? 1.35 : 1.13, torchP: tpos, torchD: td, torch: me.torch, time, bright: opt.bright / 100 * (G.dead ? 2.9 : 1.95), shadow, lights, from, flick: f, power: pw, items, spots, flares, blobs }, W, Math.max(Math.min(dpr, opt.quality === 'low' ? .6 : .9), scale * dpr));
     tag(eye);
@@ -339,33 +343,54 @@
   // 아바타 하나를 부위별로 세움. a는 +z가 앞인 각도
   function body(items, x, z, a, tint, o) {
     const ph = o.stride * Math.PI, sw = Math.sin(ph) * o.amp * (o.run ? .95 : .62), up = Math.abs(Math.cos(ph)) * .035 * o.amp + Math.sin(o.breath) * .006, s = 1.08, base = put3(x, up, z, a, s), J = Engine.joint, b = J(base, 0, 0, 0, (o.run ? .13 : .04) * o.amp, 0, Math.sin(ph) * .035 * o.amp), add = (mesh, m) => items.push({ mesh, m, tint, glow: o.glow, fade: o.fade, noShadow: o.bare || o.glow >= 1 });
-    const hd = J(b, 0, .98, 0, .03 + Math.sin(o.breath * .5) * .02, o.head); add('avBody', b); add('avHead', hd); if (o.grab) { add('avEyes', hd); add('avLeg', J(base, -.13, .32, 0, sw)); add('avLeg', J(base, .13, .32, 0, -sw)); add('avArmL', J(b, -.2, .86, 0, -1.75, .25)); add('avArmL', J(b, .2, .86, 0, -1.75, -.1)); return [W.rx(x), .9 + W.height(x, z), z]; } add('avLeg', J(base, -.13, .32, 0, sw)); add('avLeg', J(base, .13, .32, 0, -sw));
+    const hd = J(b, 0, .98, 0, .03 + Math.sin(o.breath * .5) * .02, o.head, o.tilt || 0); add('avBody', b); add('avHead', hd); if (o.eyes) add('avEyes', hd); if (o.grab) { add('avEyes', hd); add('avLeg', J(base, -.13, .32, 0, sw)); add('avLeg', J(base, .13, .32, 0, -sw)); add('avArmL', J(b, -.2, .86, 0, -1.75, .25)); add('avArmL', J(b, .2, .86, 0, -1.75, -.1)); return [W.rx(x), .9 + W.height(x, z), z]; } add('avLeg', J(base, -.13, .32, 0, sw)); add('avLeg', J(base, .13, .32, 0, -sw));
     if (o.torch === null) { add('avArmL', J(b, -.2, .84, 0, 0)); add('avArmL', J(b, .2, .84, 0, 0, Math.PI)); return; }
     // 이 모델은 앞에서 보면 좌우가 바뀌므로 손전등 팔은 -x 쪽
     add('avArmL', J(b, .2, .84, 0, -sw * .8, Math.PI)); const r = J(b, -.2, .84, .02, o.torch ? -1.42 + Math.sin(ph) * .06 * o.amp : -.15 + sw * .5, o.head * .5); add('avArmR', r); if (o.torch) add('avLens', r); const t = (x, y, z) => [r[0] * x + r[4] * y + r[8] * z + r[12], r[1] * x + r[5] * y + r[9] * z + r[13], r[2] * x + r[6] * y + r[10] * z + r[14]]; return t(.05, -.58, 0); // 손전등 끝의 위치
   }
   // 두 점을 잇는 팔다리
   const limb = (items, p, q, r) => { [p, q] = [p, q].map(v => [W.rx(v[0]), v[1] + W.BY[W.fl(v[0])], v[2]]); const d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], l = Math.hypot(...d) || .01, y = d.map(v => v / l), a = Engine.norm(Engine.cross(Math.abs(y[1]) > .95 ? [1, 0, 0] : [0, 1, 0], y)), b = Engine.cross(a, y); items.push({ mesh: 'limb', m: new Float32Array([a[0] * r, a[1] * r, a[2] * r, 0, y[0] * l, y[1] * l, y[2] * l, 0, b[0] * r, b[1] * r, b[2] * r, 0, p[0], p[1], p[2], 1]) }); };
-  // 귀신이 세로로 갈라지고, 안에 든 것이 나와 위쪽 절반을 먹는 장면
+  // ---- 여닫는 것들 ----
+  const openness = id => { const t = G.opened.get(id); if (t === undefined) return 0; const k = Math.max(0, Math.min(1, (G.t - t) / .42)); return 1 - (1 - k) ** 3; };
+  function boxes(items, at, yaw) {
+    const J = Engine.joint, f = W.fl(at.x), lights = []; if (mode === 'title' || mode === 'help' || mode === 'lobby') return boxesFar(items, at);
+    for (const b of W.BOXES) { if (W.fl(b.cx) !== f) continue; const dx = b.cx - at.x, dz = b.cz - at.z, d = Math.hypot(dx, dz); if (d > 26 || (d > 2 && (dx * Math.sin(yaw) - dz * Math.cos(yaw)) / d < .12) || (d > 1.2 && W.sight(at.x, at.z, b.sx, b.sz).solid)) continue; door(items, b, openness(b.id));
+      let g = G.lit.get(b.id) || 0; const want = G.hint.includes(b.id) && !G.opened.has(b.id) && me.torch < .1 ? 1 : 0; g += (want - g) * .06; if (g > .02) { G.lit.set(b.id, g); const k = g * (.8 + .2 * Math.sin(time * 2.3 + b.id)); items.push({ mesh: 'gap' + b.k, m: put3(b.x, 0, b.z, b.a), fade: k, noShadow: true }); lights.push({ p: [b.sx * .55 + b.cx * .45, b.k ? .55 : 1, b.sz * .55 + b.cz * .45], c: [.34 * k, .15 * k, .03 * k], r: 1.7, b: [b.cx - 2, b.cz - 2, b.cx + 2, b.cz + 2], f: 0 }); } else G.lit.delete(b.id); }
+    // 가끔 빈 사물함 안에서 눈이 마주침
+    if (G.peek) { const q = G.peek, b = q.b, y = b.k ? .45 : 1.5; q.t = G.t - (G.opened.get(b.id) || 0); if (q.t > 1.15) G.peek = null; else if (q.t > .2) for (const e of [-1, 1]) items.push({ mesh: 'eye', m: put3(b.x + Math.sin(b.a) * .1 + Math.cos(b.a) * (e * .05 - (b.k ? .25 : 0)), y, b.z + Math.cos(b.a) * .1 - Math.sin(b.a) * (e * .05 - (b.k ? .25 : 0)), Math.atan2(me.x - b.x, me.z - b.z), .024) }); }
+    return lights;
+  }
+  const boxesFar = (items, at) => { for (const b of W.BOXES) if (W.fl(b.cx) === W.fl(at.x) && Math.hypot(b.cx - at.x, b.cz - at.z) < 26) door(items, b, 0); return []; };
+  function door(items, b, p) { const J = Engine.joint, m = put3(b.x, 0, b.z, b.a), k = b.k; items.push({ mesh: 'bx' + k, m: k === 0 ? J(m, -.235, 0, .452, 0, -1.95 * p) : k === 1 ? J(m, -.25 + .47 * p, 0, .4, 0) : k === 2 ? J(m, 0, 0, .32 * p, 0) : k === 3 ? J(m, 0, .42, .03, -1.42 * p) : J(m, .33 * p, .52 - .3 * p, .21 + .05 * p, 0, 0, -1.25 * p) }); }
+
+  // ---- 처형 장면 ---- 손전등이 죽고, 깜빡일 때마다 자리를 바꾸며 다가오다가, 불이 돌아오면 코앞에 있음
+  const watching = s => W.fl(s.x) === W.fl(me.x) && Math.hypot(s.x - me.x, s.z - me.z) < 15 && !W.hidden(me.x, me.z, s.x, s.z), hash = n => { const v = Math.sin(n * 127.1) * 43758.5; return v - Math.floor(v); }, within = (t, a, b) => t >= a && t < b;
+  const blackout = t => t >= 2.14 ? (t < 2.2 ? .5 + hash(Math.floor(t * 60)) * .6 : 1.1) : within(t, 1.29, 1.38) || within(t, 1.42, 1.46) ? 1 : within(t, 1.71, 1.81) ? 1.1 : t <= .5 ? 1 : within(t, .5, .56) || within(t, .62, .68) ? .25 : t < .74 ? .9 : 0;
   function devour(items, blobs, s) {
-    const t = s.t, E = (a, b) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); }, J = Engine.joint, k = s.by, c = k.color[1], ang = s.ang, S = 1.08, sx = Math.sin(ang), sz = Math.cos(ang), rx = sz, rz = -sx, shake = t < .4 ? Math.sin(t * 95) * .018 : 0;
-    const open = opt.gore ? E(.3, .85) * (1 - E(2.45, 2.85)) : 0, base = put3(k.x + rx * shake, 0, k.z + rz * shake, ang, S);
-    blobs.push({ mesh: 'blob', m: put3(k.x, 0, k.z, 0) });
-    // 먹히는 사람
-    if (!s.mine && !s.bit) { body(items, s.x + Math.sin(t * 60) * .008, s.z, ang + Math.PI, s.color[1], { stride: 0, amp: 0, head: 0, torch: null, breath: 0, glow: .14 }); blobs.push({ mesh: 'blob', m: put3(s.x, 0, s.z, 0) }); }
-    if (!opt.gore) { body(items, k.x, k.z, ang, c, { stride: 0, amp: 0, head: 0, breath: 0, glow: .14, grab: t < BITE + .3, torch: null }); return; }
-    // 두 쪽으로 벌어진 몸
-    for (const q of [1, -1]) { const h = J(J(base, q * open * .05, .3, 0, 0, 0, -q * open * .62), 0, -.3, 0, 0), cut = q > 0 ? 1 : 2, add = (mesh, m, cu) => items.push({ mesh, m, tint: c, glow: .14, cut: cu, noShadow: !!cu }); add('avBody', h, cut); add('avHead', J(h, 0, .98, 0, 0), cut); if (open > .01) items.push({ mesh: q > 0 ? 'cutR' : 'cutL', m: h }); if (t < 1) items.push({ mesh: 'avEyes', m: J(h, 0, .98, 0, 0), cut }); add('avArmL', J(h, q * .2, .84, 0, -.25 - open * .5, q > 0 ? Math.PI : 0)); add('avLeg', J(base, q * .13, .32, 0, 0)); }
-    const out = E(.6, 1.25) * (1 - E(2.1, 2.6)); if (out < .02) return;
-    // 머리가 솟았다가 덮침. 물고 난 뒤에는 씹으면서 들어감
-    const lunge = E(1.38, BITE) * (1 - E(BITE + .12, BITE + .5)), dist = Math.hypot(s.x - k.x, s.z - k.z), fw = .08 + .22 * out + lunge * (dist - (s.mine ? .62 : .1) - .3), hy = .75 + out * 1.02 - lunge * (s.mine ? .28 : .5) + Math.sin(t * 9) * .015, hx = k.x + sx * fw, hz = k.z + sz * fw, chew = t > BITE ? .16 + .16 * Math.sin((t - BITE) * 17) : 0, jaw = t < BITE ? E(.95, 1.45) * 1.05 * (1 - E(BITE - .09, BITE)) + .04 : chew;
-    const head = J(put3(hx, hy, hz, ang, .55 + out * .5), 0, 0, 0, lunge * (s.mine ? .12 : .5) - .06, 0, Math.sin(t * 7) * .07); for (const q of [1, -1]) items.push({ mesh: q > 0 ? 'jawR' : 'jawL', m: J(J(head, 0, 0, -.34, 0, q * jaw), 0, 0, .34, 0) });
-    // 목: 마디가 이어진 모양
-    const A = [k.x, .62, k.z], B = [hx - sx * .3, hy - .08, hz - sz * .3], M = [k.x - sx * .22, (A[1] + B[1]) / 2 + .16, k.z - sz * .22]; let last = A; for (let i = 1; i <= 7; i++) { const u = i / 7, p = [0, 1, 2].map(j => A[j] * (1 - u) * (1 - u) + 2 * M[j] * u * (1 - u) + B[j] * u * u); limb(items, last, p, .1 - .022 * u); items.push({ mesh: 'knob', m: put3(p[0], p[1], p[2], 0, .115 - .02 * u) }); last = p; }
-    // 긴 팔이 양쪽에서 붙잡음
-    const reach = E(.85, 1.35) * (1 - E(2, 2.45)); if (reach > .02) for (const q of [1, -1]) { const sh = [k.x + rx * q * .12, .95, k.z + rz * q * .12], end = [k.x + (s.x - k.x) * reach * .92 + rx * q * (.38 - .06 * reach), .95 + (1 - reach) * .4, k.z + (s.z - k.z) * reach * .92 + rz * q * (.38 - .06 * reach)], el = [(sh[0] + end[0]) / 2 + rx * q * .42, 1.45, (sh[2] + end[2]) / 2 + rz * q * .42]; limb(items, sh, el, .042); limb(items, el, end, .034); items.push({ mesh: 'knob', m: put3(...el, 0, .052) }, { mesh: 'knob', m: put3(...end, 0, .05) }); for (let f = 0; f < 4; f++) limb(items, end, [end[0] + sx * .1 - rx * q * (.13 + f * .01), end[1] + .13 - f * .085, end[2] + sz * .1 - rz * q * (.13 + f * .01)], .014); }
-    // 물 때 튀는 방울
-    const b = t - BITE; if (b > 0 && b < .8) for (let i = 0; i < 22; i++) { const a = i * 2.4, v = .7 + (i * 37 % 11) * .16, y = 1 + (1.1 + (i * 53 % 7) * .25) * b - 4.9 * b * b; if (y > .02) items.push({ mesh: 'drop', m: put3(s.x + Math.sin(a) * v * b, y, s.z + Math.cos(a) * v * b, 0, .018 + (i % 4) * .009), noShadow: true }); }
+    const t = s.t, k = s.by, c = k.color[1], ang = s.ang, sx = Math.sin(ang), sz = Math.cos(ang), J = Engine.joint, cl = v => Math.max(0, Math.min(1, v)), L = (a, b) => cl((t - a) / (b - a)), E = (a, b) => { const q = L(a, b); return q * q * (3 - 2 * q); }, out3 = q => 1 - (1 - q) ** 3, mix = (a, b, q) => a + (b - a) * q;
+    const still = (x, z, o) => { body(items, x, z, ang, c, { stride: 0, amp: 0, head: 0, breath: 0, glow: .14, torch: null, ...o }); blobs.push({ mesh: 'blob', m: put3(x, 0, z, 0) }); };
+    if (!s.mine && !s.bit) { body(items, s.x + (t > .5 ? Math.sin(t * 60) * .006 : 0), s.z, ang + Math.PI, s.color[1], { stride: 0, amp: 0, head: 0, torch: null, breath: 0, glow: .1 }); blobs.push({ mesh: 'blob', m: put3(s.x, 0, s.z, 0) }); }
+    if (!opt.gore) return still(k.x, k.z, { grab: t < BITE + .3 });
+    // 먹히는 사람에게서 귀신 쪽으로 벽까지 남은 거리. 좁은 곳에서는 그 안에서만 움직임
+    if (s.free === undefined) { let d = .9; for (; d < 3.5; d += .1) { const x = s.x - sx * d, z = s.z - sz * d, q = W.collide(x, z, .24); if (W.sight(s.x, s.z, x, z).solid || W.fl(x) !== W.fl(s.x) || Math.hypot(q[0] - x, q[1] - z) > .06) break; } s.free = d - .1; }
+    const at = (d, o = 0) => { d = Math.min(d, s.free); if (s.free < 1.6) o *= .3; return [s.x - sx * d + sz * o, s.z - sz * d - sx * o]; }, pt = (d, o, y) => { const p = at(d, o); return [p[0], y, p[1]]; };
+    const husk = ([x, z], open) => { const base = put3(x, 0, z, ang, 1.08); blobs.push({ mesh: 'blob', m: put3(x, 0, z, 0) }); for (const q of [1, -1]) { const h = J(J(base, q * open * .05, .3, 0, 0, 0, -q * open * .62), 0, -.3, 0, 0), cut = q > 0 ? 1 : 2, add = (mesh, m, cu) => items.push({ mesh, m, tint: c, glow: .1, cut: cu, noShadow: !!cu }); add('avBody', h, cut); add('avHead', J(h, 0, .98, 0, 0), cut); if (open > .01) items.push({ mesh: q > 0 ? 'cutR' : 'cutL', m: h }); add('avArmL', J(h, q * .2, .84, 0, -.25 - open * .5, q > 0 ? Math.PI : 0)); add('avLeg', J(base, q * .13, .32, 0, 0)); } };
+    // 입 안에 작은 입이 하나 더 있는 머리. 고개가 뚝뚝 끊기듯 떨림
+    const head = (p, pitch, roll, size, jaw, inner) => { const m = J(put3(p[0], p[1], p[2], ang, size), 0, 0, 0, pitch + (hash(Math.floor(t * 17)) - .5) * .06, (hash(Math.floor(t * 17)) - .5) * .08, roll + (hash(Math.floor(t * 13) + 5) - .5) * .12), pair = (b, j, f) => { for (const q of [1, -1]) { const w = J(J(b, 0, 0, f ? 0 : -.34, 0, q * j), 0, 0, f ? 0 : .34, 0); if (f) for (let i = 0; i < 12; i++) w[i] *= f; items.push({ mesh: q > 0 ? 'jawR' : 'jawL', m: w }); } }; pair(m, jaw); if (jaw > .25) pair(J(m, 0, 0, -.2 + inner * .5, 0, 0, Math.PI / 2), jaw * .8, .5); };
+    const knob = (p, r) => items.push({ mesh: 'knob', m: put3(p[0], p[1], p[2], 0, r) }), neck = (A, B, M, r = .1) => { let last = A; for (let i = 1; i <= 8; i++) { const u = i / 8, p = [0, 1, 2].map(j => A[j] * (1 - u) * (1 - u) + 2 * M[j] * u * (1 - u) + B[j] * u * u); limb(items, last, p, r * (1 - .25 * u)); knob(p, r * (1.15 - .25 * u)); last = p; } };
+    const arm = (a, e, h) => { limb(items, a, e, .042); limb(items, e, h, .034); knob(e, .052); knob(h, .05); for (let f = 0; f < 5; f++) { const g = (f - 2) * .085, q = [h[0] + sx * .13 + sz * g, h[1] + .04 - Math.abs(f - 2) * .02, h[2] + sz * .13 - sx * g]; limb(items, h, q, .015); limb(items, q, [q[0] + sx * .12 + sz * g * .3, q[1] - .05, q[2] + sz * .12 - sx * g * .3], .012); } };
+    if (t < .74) still(k.x, k.z, { tilt: E(.15, .6) * .75 });
+    else if (within(t, .9, 1.16)) { const p = at(1.7); still(p[0], p[1], { tilt: .75, eyes: true, glow: 0 }); }
+    else if (within(t, 1.25, 1.5)) { husk(at(3.4, -.5), .55); neck(pt(3.4, -.5, .6), pt(3.42, -.5, 1.65), pt(3.6, -.5, 1.2)); head(pt(3.2, -.5, 1.75), 0, .1, .5, .8, .1); }
+    else if (within(t, 1.66, 1.85)) { husk(at(1.75, .4), 1); neck(pt(1.75, .4, .6), pt(1.75, .3, 1.88), pt(2.2, .5, 1.6)); head(pt(1.45, .3, 2), -.15, .25, .95, 1.1, .5); for (const q of [1, -1]) for (const y of [0, 1]) arm(pt(1.75, .4 + q * .1, .95 + y * .2), pt(1.65, .4 + q * (.8 + y * .2), 1.5 + y * .5), pt(.9, .4 + q * (.62 + y * .2), 1.1 + y * .9)); }
+    else if (t >= 2.1) {
+      // 끝나면 다시 접혀서 원래 자리의 아바타로 돌아감
+      const r = E(2.95, 3.5), stare = E(2.1, 2.44), lunge = E(2.44, 2.6), jaw = .03 + 1.25 * out3(L(2.4, 2.5)) * (1 - E(2.57, 2.63)) + (t > 2.7 ? .1 * Math.abs(Math.sin(t * 15)) * (1 - r) : 0), far = Math.min(2.1, s.free), home = Math.hypot(k.x - s.x, k.z - s.z), bd = mix(far, home, r), d = mix(mix(.98, .56, lunge) - .04 * stare, bd, r), back = [s.x - sx * bd, s.z - sz * bd], up = (D, o, y) => [s.x - sx * D + sz * o, y, s.z - sz * D - sx * o];
+      if (r > .97) return still(k.x, k.z, {}); husk(back, 1 - r);
+      if (s.mine && t > 2.74) return; const y = mix(1.56 + Math.sin(t * 50) * .006, .75, r); if (r < .9) { neck(up(bd, 0, .6), up(d + .34, 0, y - .1), up(bd + .1, 0, mix(2.1, .8, r)), .12 * (1 - r * .5)); head(up(d, 0, y), 0, .02, (s.mine ? .92 : 1.05) * (1 - r * .55), jaw, lunge * (1 - r)); }
+      if (r < .5) for (const q of [1, -1]) arm(up(bd, q * .12, .95), up(mix(1.2, bd, r), q * .95 * (1 - r), 1.75 - r), up(mix(.42, bd, r * 1.4), q * .44, mix(1.5, .9, r)));
+      const b = t - BITE; if (b > 0 && b < 1) for (let i = 0; i < 30; i++) { const a = i * 2.4, v = (.7 + (i * 37 % 11) * .16) * 1.2, Y = 1 + (1.1 + (i * 53 % 7) * .3) * 1.2 * b - 4.9 * b * b; if (Y > .02) items.push({ mesh: 'drop', m: put3(s.x + Math.sin(a) * v * b, Y, s.z + Math.cos(a) * v * b, 0, .016 + (i % 4) * .009), noShadow: true }); }
+    }
   }
   // 쓰러진 사람: 아래쪽 절반만 바닥에 누워 있고, 떨어뜨린 손전등은 켜진 채로 굴러 있음
   function corpse(items, spots, flares, b, eye) {

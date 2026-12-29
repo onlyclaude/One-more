@@ -38,7 +38,7 @@ const Sound = (() => {
     mine(kind, run, outdoor) { play(kind, run ? .7 : .4, run, outdoor ? .08 : 1); },
     // 다른 사람의 발소리: 위치를 넘기면 방향, 거리, 벽을 계산해서 들려줌
     at(world, me, x, z, run) { const X = world.rx(x), up = world.height(x, z) - world.height(me.x, me.z), d = Math.hypot(X - world.rx(me.x), z - me.z, up), stair = Math.abs(up) > .4 && world.stairAt(x, z) && world.stairAt(me.x, me.z), w = stair ? { solid: 0, win: .4 } : world.sight(me.x, me.z, x, z), walls = Math.min(4, w.solid + w.win * .7), r = world.roomAt(x, z); const g = loudness(d, walls, run); play(world.surface(x, z), g, run, r && r.kind === 'yard' ? .1 : 1, { x: X, y: world.height(x, z), z, cut: Math.max(350, 9000 / (1 + walls * 3 + d * .12)) }); return g; },
-    ring(kind, x, z) { play(kind, .7, false, .5, { x, z, cut: 9000 }); },
+    ring(kind, x, z, y = 0) { play(kind, .7, false, .5, { x, y, z, cut: 9000 }); },
     get state() { return ctx ? ctx.state : 'none'; }
   };
 })();
