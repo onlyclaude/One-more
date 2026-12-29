@@ -1,6 +1,6 @@
 // sound.js — 이 게임의 유일한 소리인 발소리. 녹음 파일 없이 만들고, 방향·거리·벽에 따라 다르게 들립니다.
 const Sound = (() => {
-  let ctx, ear = { x: 0, z: 0, yaw: 0 }, master, dry, wet, bufs = {}, vol = 1;
+  let ctx, ear = { x: 0, z: 0, yaw: 0 }, master, dry, wet, bufs = {}, vol = 1, live = 0;
   // 바닥별 소리: 쿵(주파수, 감쇠, 크기) / 딱(필터, 감쇠, 크기) / 스침(필터, 감쇠, 크기)
   const KIND = { stone: [82, 34, .75, .42, 70, .5, .16, 26, .1], wood: [118, 24, .95, .2, 60, .38, .1, 24, .1], tile: [95, 42, .55, .62, 95, .6, .22, 34, .08], dirt: [60, 40, .4, .12, 30, .35, .3, 17, .4] };
   function make(k) {
@@ -23,14 +23,15 @@ const Sound = (() => {
   // 거리와 벽 수로 크기를 정함. 걷는 소리는 16m, 뛰는 소리는 28m까지.
   function loudness(d, walls, run) { const R = run ? 28 : 16; if (d >= R) return 0; const f = 1 - d / R; return Math.pow(f, 1.5) * (run ? 1.9 : 1.35) / (1 + d * .06) * Math.pow(.5, walls); }
   function play(kind, gain, run, room, o) { // o: {x,z,cut} 다른 사람의 위치. 없으면 내 발소리
-    if (!ctx || ctx.state !== 'running' || !(gain >= .004)) return; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = bufs[kind][Math.floor(Math.random() * 5)]; s.playbackRate.value = (run ? 1.08 : .96) + Math.random() * .1; g.gain.value = gain; let node = s;
-    if (o) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.cut; s.connect(f); node = f; }
-    node.connect(g); const send = ctx.createGain(); send.gain.value = room * (o ? .55 : .3);
-    if (o) { const p = ctx.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'linear'; p.rolloffFactor = 0; setPos(p, o.x, (o.y || 0) + .1, o.z); let end = p; g.connect(p);
+    if (!ctx || ctx.state !== 'running' || !(gain >= .004) || (o && live > 14)) return; const s = ctx.createBufferSource(), g = ctx.createGain(), all = [s, g]; live++; s.buffer = bufs[kind][Math.floor(Math.random() * 5)]; s.playbackRate.value = (run ? 1.08 : .96) + Math.random() * .1; g.gain.value = gain; let node = s;
+    if (o) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.cut; all.push(f); s.connect(f); node = f; }
+    node.connect(g); const send = ctx.createGain(); all.push(send); send.gain.value = room * (o ? .55 : .3);
+    if (o) { const p = ctx.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'linear'; p.rolloffFactor = 0; all.push(p); setPos(p, o.x, (o.y || 0) + .1, o.z); let end = p; g.connect(p);
       // 좌우가 더 또렷하게 들리도록 한 번 더 벌림
-      if (ctx.createStereoPanner) { const q = ctx.createStereoPanner(), dx = o.x - ear.x, dz = o.z - ear.z, d = Math.hypot(dx, dz) || 1; q.pan.value = .6 * (dx * Math.cos(ear.yaw) + dz * Math.sin(ear.yaw)) / d; p.connect(q); end = q; }
+      if (ctx.createStereoPanner) { const q = ctx.createStereoPanner(), dx = o.x - ear.x, dz = o.z - ear.z, d = Math.hypot(dx, dz) || 1; q.pan.value = .6 * (dx * Math.cos(ear.yaw) + dz * Math.sin(ear.yaw)) / d; p.connect(q); end = q; all.push(q); }
       end.connect(dry); end.connect(send); } else { g.connect(dry); g.connect(send); }
-    send.connect(wet); s.start(); s.onended = () => setTimeout(() => { g.disconnect(); send.disconnect(); }, 50);
+    send.connect(wet); s.start(); // 다 울린 소리는 연결을 모두 끊어야 브라우저가 치움. 안 그러면 발소리가 날 때마다 쌓여 점점 느려짐
+    s.onended = () => { live--; s.onended = null; setTimeout(() => all.forEach(n => n.disconnect()), 60); };
   }
   return {
     init, listener, loudness, volume(v) { vol = v; if (master) master.gain.value = v; },

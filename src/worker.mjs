@@ -39,8 +39,19 @@ export default {
 // 빈 방 유지, 조용한 연결을 끊긴 것으로 보는 시간, 들어온다는 말이 없을 때 끊는 시간, 1초에 받을 최대 메시지
 const HOLD = 90000, SILENT = 9000, GREET = 5000, FLOOD = 60, STEP = Host.STEP * 1000;
 export class Room {
-  constructor(ctx, env) { this.env = env; this.habit = null; this.game = null; this.code = ''; this.keep = 0; this.timer = null; this.socks = new Map(); }
-  open() { this.game = new Host.Room({ code: this.code, habit: this.habit, onEnd: r => this.note(r) }); this.learn(); }
+  constructor(ctx, env) {
+    this.db = ctx?.storage; this.env = env; this.habit = null; this.game = null; this.code = ''; this.keep = 0; this.timer = null; this.socks = new Map(); this.beat = []; this.born = Date.now(); this.savedAt = 0;
+    // 서버가 다시 켜졌을 때(새 버전 배포, 장애) 하던 판이 있으면 되살린다
+    ctx?.blockConcurrencyWhile?.(async () => { try { const d = await this.db.get('game'); if (d && Date.now() - d.at < HOLD) { this.code = d.code; const g = this.make(); if (g.load(d.game)) { this.game = g; this.keep = Date.now() + HOLD; this.savedAt = d.at; } } } catch { } });
+  }
+  make() { const g = new Host.Room({ code: this.code, habit: this.habit, onEnd: r => this.note(r) }); g.health = () => this.health(); return g; }
+  // 서버가 제때 돌고 있는지: 가장 길게 멈칫한 시간(ms), 제 속도의 몇 %인지, 켜진 지 몇 초인지
+  health() { const b = this.beat; if (b.length < 2) return {}; const span = b[b.length - 1][0] - b[0][0]; return { g: Math.max(...b.map(q => q[1])), r: Math.round(b.slice(1).reduce((s, q) => s + q[2], 0) * STEP / (span || 1) * 100), up: Math.round((Date.now() - this.born) / 1000) }; }
+  store(now) {
+    if (!this.db || !this.game) return; const live = this.game.phase !== 'lobby'; if (!live) { if (this.savedAt) { this.savedAt = 0; this.db.delete('game').catch?.(() => { }); } return; }
+    if (now - this.savedAt < 4000) return; this.savedAt = now; try { this.db.put('game', { at: now, code: this.code, game: JSON.parse(JSON.stringify(this.game.save())) }, { allowUnconfirmed: true }).catch?.(() => { }); } catch { }
+  }
+  open() { this.game = this.make(); this.learn(); }
   // 지금까지 모인 습관을 받아 온다. 못 받아도 원래 습관으로 그냥 진행한다
   async learn() { if (!this.env?.NOTES) return; try { this.habit = (await (await noteOf(this.env).fetch('https://note/habit')).json()).habit; if (this.game && this.game.phase === 'lobby') this.game.habit = this.habit; } catch { } }
   async note(r) { if (!this.env?.NOTES) return; try { await noteOf(this.env).fetch(new Request('https://note/add', { method: 'POST', body: JSON.stringify(r) })); await this.learn(); } catch { } }
@@ -67,12 +78,12 @@ export class Room {
   // gone: 스스로 나간 경우. 아니면 자리를 남겨 두고 돌아오기를 기다린다
   drop(s, gone) {
     if (s.over) return; this.shut(s, 1000, 'bye'); if (!s.id || this.socks.get(s.id) !== s) return; this.socks.delete(s.id); if (gone) this.game.leave(s.id); else this.game.lost(s.id);
-    if (!this.socks.size) { this.keep = Date.now() + HOLD; if (this.timer) { clearInterval(this.timer); this.timer = null; } }
+    if (!this.socks.size) { this.keep = Date.now() + HOLD; if (this.timer) { clearInterval(this.timer); this.timer = null; } if (this.game) this.store(Date.now()); }
   }
   // 사람이 있을 때만 돈다. 아무도 없으면 멈춰서 무료 사용량을 아낀다
   run() {
     if (this.timer) return; let last = Date.now(), acc = 0;
-    this.timer = setInterval(() => { const now = Date.now(); acc += Math.min(250, now - last); last = now; while (acc >= STEP) { acc -= STEP; this.game.step(); } for (const s of [...this.socks.values()]) if (now - s.seen > SILENT) this.drop(s); }, STEP);
+    this.timer = setInterval(() => { const now = Date.now(); const gap = now - last; acc = Math.min(1500, acc + gap); last = now; let n = 0; while (acc >= STEP && n < 6) { acc -= STEP; n++; this.game.step(); } this.beat.push([now, gap, n]); if (this.beat.length > 80) this.beat.shift(); this.store(now); for (const s of [...this.socks.values()]) if (now - s.seen > SILENT) this.drop(s); }, STEP);
   }
 }
 

@@ -35,11 +35,12 @@ const Host = (() => {
       const H = Habit_.model(this.habit), spot = shuffle([...Array(n).keys()]).map(i => ({ x: 25 + (i % 4) * 1.9, z: 32 + Math.floor(i / 4) * 1.7 })); this.people = [...Array(n).keys()].map(i => { const a = AI_.create(i, null, spot[i].x, spot[i].z, H); a.yaw = rand() - .5; a.human = false; a.player = null; a.put = 0; return a; });
       hs.forEach((p, i) => { p.me = this.people[i]; p.me.human = true; p.me.player = p; p.watch = p.teach ? new Habit_.Watch() : null; p.body = p.me.yaw; }); this.stat = { h: hs.length, a: k, kill: 0, meet: 0, hit: 0, miss: 0 }; const g = this.people[n - 1]; g.ghost = true; g.cd = COOL + 8; this.ghost = g;
       this.clue = CLUES[Math.floor(rand() * 3)]; this.fuses = W.pickFuses(NEED).map((f, i) => ({ id: i, ...f, got: false })); this.fid = NEED; this.bodies = []; this.bid = 0; this.scenes = []; this.known = new Set(); this.steps = []; this.placed = 0; this.gate = false; this.gateT = 0; this.app = null; this.appNext = 35 + rand() * 20; this.t = 0; this.n = 0; this.M = null; this.phase = 'play'; this.log = [];
-      const self = this; this.G = { get people() { return self.people; }, get fuses() { return self.fuses; }, get bodies() { return self.bodies; }, cooldown: COOL, need: NEED, get placed() { return self.placed; }, maxCarry: HOLD, get gateOpen() { return self.gate; }, get app() { return self.app; }, on: (e, a, b) => self.on(e, a, b) };
+      this.plan ||= new AI_.Planner(); this.rules();
       for (const p of hs) { // 사람마다 번호와 색이 다름. 0번은 언제나 자기 자신
         p.order = [p.me, ...shuffle(this.people.filter(a => a !== p.me))]; p.idx = new Map(p.order.map((a, i) => [a, i])); const c = shuffle([...Array(PALETTE).keys()]); p.cols = c.slice(0, n); p.ac = c[n]; p.seen = new Set(); p.lin = new Map(); p.sayT = -9; p.q++; this.say(p, this.intro(p)); }
       this.lobby(); return true;
     }
+    rules() { const self = this; this.G = { get people() { return self.people; }, get fuses() { return self.fuses; }, get bodies() { return self.bodies; }, cooldown: COOL, need: NEED, get placed() { return self.placed; }, maxCarry: HOLD, plan: this.plan, get gateOpen() { return self.gate; }, get app() { return self.app; }, on: (e, a, b) => self.on(e, a, b) }; }
     intro(p) { return { t: 'begin', n: this.people.length, cols: p.cols, ac: p.ac, need: NEED, hold: HOLD, q: p.q, x: r2(p.me.x), z: r2(p.me.z), y: r2(p.me.yaw), f: this.fuses.filter(f => !f.got).map(f => [f.id, r2(f.x), f.y, r2(f.z), r2(f.a)]), placed: this.placed, known: [...this.known].map(a => p.idx.get(a)), tm: r2(this.t) }; }
     // 끊겼다 돌아온 사람에게 지금 상태를 다시 알려 줌
     resync(p) { p.q++; p.seen = new Set(); this.say(p, { ...this.intro(p), re: 1 }); if (this.gate) this.say(p, { t: 'gate' }); if (p.me.dead) this.say(p, { t: 'dead' }); else if (p.me.gone) this.say(p, { t: 'esc' }); if (this.phase === 'meet') { this.say(p, this.meetFor(p)); for (const m of this.M.log) this.say(p, this.line(p, m)); for (const v of this.M.votes.keys()) this.say(p, { t: 'voted', i: p.idx.get(v) }); } }
@@ -47,10 +48,10 @@ const Host = (() => {
     // ---- 받은 말 처리 ----
     receive(id, raw) {
       const p = this.players.get(id); if (!p) return; let m = raw; if (typeof raw === 'string') { if (raw.length > 400) return; try { m = JSON.parse(raw); } catch { return; } } if (!m || typeof m !== 'object') return;
-      if (m.t === 'ping') return this.say(p, { t: 'pong', a: m.a });
+      if (m.t === 'ping') return this.say(p, { t: 'pong', a: m.a, ...(this.health ? this.health() : {}) });
       if (this.phase === 'lobby') { if (p !== this.host()) return; if (m.t === 'start') this.begin(); else if (m.t === 'ai' && num(m.n)) { this.ai = Math.max(0, Math.min(5, Math.round(m.n))); this.lobby(); } return; }
       const a = p.me; if (!a) return;
-      if (this.phase === 'play') { if (m.t === 'p') this.moved(p, a, m); else if (m.t === 'act' && !a.gone) this.act(p, a, m); }
+      if (this.phase === 'play') { if (!a.human && a.player === p && p.send) { a.human = true; p.body = a.yaw; } if (m.t === 'p') this.moved(p, a, m); else if (m.t === 'act' && !a.gone) this.act(p, a, m); }
       else if (this.phase === 'meet') {
         const who = Number.isInteger(m.w) ? p.order[m.w] : null, room = Number.isInteger(m.r) && W.ROOMS[m.r] && W.ROOMS[m.r].kind !== 'void' ? m.r : null;
         if (m.t === 'say' && !a.gone && typeof m.k === 'string' && Object.hasOwn(Meet_.KINDS, m.k) && this.t - p.sayT > .8) { const need = Meet_.KINDS[m.k].need; if ((need.includes('who') && (!who || !this.M.people.includes(who) || who === a)) || (need.includes('room') && room === null)) return; p.sayT = this.t; p.watch?.said(this.M.t); this.M.say(a, m.k, { ...(need.includes('who') ? { who } : {}), ...(need.includes('room') ? { room } : {}) }); }
@@ -138,7 +139,7 @@ const Host = (() => {
       const dt = STEP; this.t += dt; this.n++; for (const p of this.list) if (!p.send && p.away) { if (this.phase === 'lobby' ? (p.idle = (p.idle || 0) + dt) > 30 : this.t - p.away > GONE) { this.leave(p.id); } else if (p.me && p.me.human && this.t - p.away > AWAY) { p.me.human = false; AI_.regroup(p.me, p.me.x, p.me.z, p.me.x, p.me.z - 1, 0); } }
       if (this.phase === 'meet') { if (!this.M.done) this.M.step(dt); else if ((this.after -= dt) <= 0) this.disperse(); return; }
       if (this.phase !== 'play') return;
-      this.runScenes(dt); if (this.phase !== 'play') return; this.haunt(dt);
+      this.plan.tick(); this.runScenes(dt); if (this.phase !== 'play') return; this.haunt(dt);
       for (const a of this.people) { if (!a.human) { const was = a.gone; AI_.step(a, dt, this.G); if (this.phase !== 'play') return; if (a.gone && !was) this.judge(); if (this.phase !== 'play') return; }
         else if (a.put) { if (a.gone || Math.hypot(a.x - W.PANEL.x, a.z - W.PANEL.z) > 2.6) a.put = 0; else if ((a.put += dt) > .6) { if (a.carry && this.placed < NEED) { a.carry--; this.put1(); } a.put = a.carry && this.placed < NEED ? .001 : 0; } } }
       if (this.gate && this.t - this.gateT > 90) return this.end('escape');
@@ -153,6 +154,20 @@ const Host = (() => {
         for (const q of this.bodies) if (!p.seen.has(q.id) && this.sees(p, q.fx, q.fz)) { p.seen.add(q.id); b.push(this.corpse(p, q)); }
         const v = S.filter(s => s.a !== m && (m.gone || real(m, s) < (s.run ? 28 : 16))).map(s => [Math.round(s.t * 1000), r2(s.x), r2(s.z), s.run ? 1 : 0]);
         this.say(p, { t: 's', k: T, e, c: m.carry, u: m.put ? 1 : 0, ...(v.length ? { v } : {}), ...(b.length ? { b } : {}), ...(A && this.sees(p, A.x, A.z) ? { a: [r2(A.x), r2(A.z), r2(A.a)] } : {}) }); }
+    }
+
+    // ---- 저장과 되살리기 ---- 서버가 갑자기 다시 켜져도 하던 판을 이어 감
+    save() {
+      if (this.phase === 'lobby' || !this.people) return null; const at = a => this.people.indexOf(a);
+      return { v: 1, t: r2(this.t), n: this.n, next: this.next, ai: this.ai, clue: this.clue, placed: this.placed, gate: this.gate, gateT: this.gateT, fid: this.fid, bid: this.bid, meet: this.phase === 'meet', stat: this.stat, fuses: this.fuses.filter(f => !f.got).map(f => [f.id, r2(f.x), f.y, r2(f.z), r2(f.a)]), known: [...this.known].map(at),
+        bodies: [...this.bodies, ...this.scenes.filter(s => !s.bit).map(s => s.body)].map(b => ({ ...b, who: at(b.who) })), people: this.people.map(a => [r2(a.x), r2(a.z), r2(a.yaw), a.carry, a.ghost ? 1 : 0, a.dead ? 1 : 0, a.gone ? 1 : 0, r2(a.cd), a.torch ? 1 : 0]),
+        players: this.list.filter(p => p.me).map(p => ({ id: p.id, key: p.key, name: p.name, teach: p.teach, q: p.q, me: at(p.me), order: p.order.map(at), cols: p.cols, ac: p.ac })) };
+    }
+    load(d) {
+      if (!d || d.v !== 1) return false; const H = Habit_.model(this.habit); Object.assign(this, { t: d.t, n: d.n, next: d.next, ai: d.ai, clue: d.clue, placed: d.placed, gate: d.gate, gateT: d.gateT, fid: d.fid, bid: d.bid, stat: d.stat, scenes: [], steps: [], app: null, appNext: 20, M: null, phase: 'play', log: [] });
+      this.people = d.people.map((q, i) => { const a = AI_.create(i, null, q[0], q[1], H); Object.assign(a, { yaw: q[2], carry: q[3], ghost: !!q[4], dead: !!q[5], gone: !!q[6], cd: Math.max(12, q[7]), torch: !!q[8], human: false, player: null, put: 0, clock: d.t }); return a; }); this.ghost = this.people.find(a => a.ghost); this.fuses = d.fuses.map(f => ({ id: f[0], x: f[1], y: f[2], z: f[3], a: f[4], got: false })); this.known = new Set(d.known.map(i => this.people[i])); this.bodies = d.meet ? [] : d.bodies.map(b => ({ ...b, who: this.people[b.who] })); if (d.meet) for (const b of d.bodies) this.known.add(this.people[b.who]);
+      for (const q of d.players) { const me = this.people[q.me], p = { id: q.id, key: q.key, name: q.name, teach: q.teach, q: q.q + 1, me, send: null, away: d.t || .001, order: q.order.map(i => this.people[i]), cols: q.cols, ac: q.ac, seen: new Set(), lin: new Map(), sayT: -9, watch: q.teach ? new Habit_.Watch() : null, body: me.yaw }; p.idx = new Map(p.order.map((a, i) => [a, i])); me.human = true; me.player = p; this.players.set(p.id, p); }
+      this.plan ||= new AI_.Planner(); this.rules(); if (d.meet) { const l = this.people.filter(a => !a.gone); l.forEach((a, i) => { const q = i / l.length * 6.283; AI_.regroup(a, 28 + Math.sin(q) * 2, 33.7 + Math.cos(q) * 2, 28, 33.7, COOL); }); } return true;
     }
 
     // ---- 끝: 이때 처음으로 누가 누구였는지 알려 줌 ----

@@ -605,15 +605,16 @@ const World = (() => {
   const dist = (x0, z0, x1, z1) => Math.hypot(rx(x0) - rx(x1), z0 - z1) + (fl(x0) === fl(x1) ? 0 : 15);
 
   // 두 지점 사이에 벽이 몇 개 있는지: solid는 안 보이는 벽, win은 창문
+  const CODE = { solid: 1, win: 2, door: 3, gate: 4 }, VE = [0, 1].map(() => new Uint8Array((W + 1) * H)), HE = [0, 1].map(() => new Uint8Array((H + 1) * W));
+  for (const [k, t] of edges) { const [l, c] = k.slice(1).split(':').map(Number); if (k[0] === 'v') VE[fl(l)][rx(l) * H + c] = CODE[t]; else HE[fl(c)][l * W + rx(c)] = CODE[t]; }
   function sight(x0, z0, x1, z1) {
-    const r = { solid: 0, win: 0 }; if (fl(x0) !== fl(x1)) { r.solid = 2; return r; } const hit = t => { if (t === 'solid' || t === 'gate') r.solid++; else if (t === 'win') r.win++; };
-    const dx = x1 - x0, dz = z1 - z0;
-    if (dx) for (let x = Math.ceil(Math.min(x0, x1)); x <= Math.max(x0, x1); x++) hit(edges.get('v' + x + ':' + Math.floor(z0 + (x - x0) / dx * dz)));
-    if (dz) for (let z = Math.ceil(Math.min(z0, z1)); z <= Math.max(z0, z1); z++) hit(edges.get('h' + z + ':' + Math.floor(x0 + (z - z0) / dz * dx)));
+    const r = { solid: 0, win: 0 }, f = fl(x0); if (f !== fl(x1)) { r.solid = 2; return r; } x0 = rx(x0); x1 = rx(x1); const dx = x1 - x0, dz = z1 - z0, V = VE[f], Q = HE[f];
+    if (dx) for (let x = Math.max(0, Math.ceil(Math.min(x0, x1))), e = Math.min(W, Math.max(x0, x1)); x <= e; x++) { const k = Math.floor(z0 + (x - x0) / dx * dz); if (k < 0 || k >= H) continue; const c = V[x * H + k]; if (c === 1 || c === 4) r.solid++; else if (c === 2) r.win++; }
+    if (dz) for (let z = Math.max(0, Math.ceil(Math.min(z0, z1))), e = Math.min(H, Math.max(z0, z1)); z <= e; z++) { const k = Math.floor(x0 + (z - z0) / dz * dx); if (k < 0 || k >= W) continue; const c = Q[z * W + k]; if (c === 1 || c === 4) r.solid++; else if (c === 2) r.win++; }
     return r;
   }
-  const edge = (a, line, k) => edges.get(a + line + ':' + k);
-  const hidden = (x0, z0, x1, z1) => { if (sight(x0, z0, x1, z1).solid) return true; const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / .3); for (let k = 1; k < n; k++) { const x = x0 + (x1 - x0) * k / n, z = z0 + (z1 - z0) * k / n; if (tall.some(b => x > b[0] && x < b[2] && z > b[1] && z < b[3])) return true; } return false; };
+  const edge = (a, line, k) => edges.get(a + line + ':' + k), tallAt = new Map(); for (const b of tall) for (let x = Math.floor(b[0]); x <= Math.floor(b[2]); x++) for (let z = Math.floor(b[1]); z <= Math.floor(b[3]); z++) { const k = x * 1000 + z; tallAt.has(k) ? tallAt.get(k).push(b) : tallAt.set(k, [b]); }
+  const hidden = (x0, z0, x1, z1) => { if (sight(x0, z0, x1, z1).solid) return true; const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / .3); for (let k = 1; k < n; k++) { const x = x0 + (x1 - x0) * k / n, z = z0 + (z1 - z0) * k / n, l = tallAt.get(Math.floor(x) * 1000 + Math.floor(z)); if (l) for (const b of l) if (x > b[0] && x < b[2] && z > b[1] && z < b[3]) return true; } return false; };
   const surface = (x, z) => { const r = roomAt(x, z), k = r ? r.kind : 'yard'; return k === 'yard' ? 'dirt' : WOODEN.includes(k) ? 'wood' : k === 'toilet' || k === 'cafe' ? 'tile' : 'stone'; };
   // 퓨즈가 놓일 수 있는 자리 [x, 높이, z]
   const SPOTS = [[8.82, 1.04, 4], [11.18, 1.04, 4], [5, 1.04, 17.82], [5, 1.04, 20.18], [28.95, .87, 2.55], [32.15, .87, 5.75], [41, .9, .4], [47.6, 1.2, 2.6], [23.2, 1.05, 25.8], [16, .75, 23], [21, .75, 23], [48.5, .74, 18.2], [54.4, .62, 17.6], [49.65, .74, 21.1], [52.75, .74, 23.1], [4.2, .78, 36.9], [8.7, .42, 35.4], [16.52, .74, 33.15], [16, .82, 37.55], [34.4, .85, 33.3], [48.4, .74, 34.6], [52.3, .95, 37.1], [30, .45, 25.4], [40.6, .45, 12.3], [21.4, .01, 6.7],

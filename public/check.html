@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>연결 시험</title><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<style>body{margin:0 auto;padding:24px;max-width:760px;background:#0b1213;color:#e9e6d6;font:500 16px/1.6 "Apple SD Gothic Neo","Noto Sans KR",sans-serif}h1{font-size:26px;margin:0 0 6px}button{min-height:48px;padding:0 20px;border:0;border-radius:4px;background:#35c477;color:#04150c;font:700 16px inherit;margin:14px 8px 14px 0}button:disabled{opacity:.5}table{width:100%;border-collapse:collapse}td{padding:8px 0;border-bottom:1px solid #33443e}td:last-child{text-align:right;font-weight:700}pre{white-space:pre-wrap;color:#a9b0a3;font-size:13px}</style></head>
+<body><h1>연결 시험</h1><p>화면 없이 가짜 사람 세 명이 진짜 서버에 들어가 90초 동안 움직입니다. 친구들과 하는 판에는 영향을 주지 않아요.</p>
+<button data-ai="0">AI 학생 0명</button><button data-ai="1">AI 학생 1명</button><button data-ai="3">AI 학생 3명</button><table id="t"></table><pre id="o" role="status"></pre>
+<script src="world.js"></script><script src="ai.js"></script><script src="bot.js"></script>
+<script>
+{ const $ = id => document.getElementById(id), row = (k, v) => { const r = $('t').insertRow(); r.insertCell().textContent = k; r.insertCell().textContent = v; }, q = (l, p) => l.length ? Math.round(l.slice().sort((a, b) => a - b)[Math.floor((l.length - 1) * p)]) : '-';
+  async function test(ai) {
+    for (const b of document.querySelectorAll('button')) b.disabled = true; $('t').replaceChildren(); $('o').textContent = '방을 만드는 중';
+    const code = (await (await fetch('/api/new', { method: 'POST' })).json()).code, ps = [], ping = [], gap = [], srv = []; let drops = 0, games = 0, T0 = 0, k0 = null, k1 = 0, w1 = 0, over = false;
+    for (let i = 0; i < 3; i++) { const p = { b: null, ws: null, last: 0 }; p.b = new Bot(s => { if (p.ws.readyState === 1) p.ws.send(s); }, '시험 ' + (i + 1));
+      const dial = first => new Promise(ok => { const w = p.ws = new WebSocket(`${location.origin.replace(/^http/, 'ws')}/ws/${code}${first && !i ? '?new=1' : ''}`); w.onopen = () => { w.send(JSON.stringify({ t: 'join', n: p.b.name, key: p.b.key, teach: 0 })); ok(); }; w.onclose = () => { if (over || p.ws !== w) return; drops++; setTimeout(() => dial(false), 500); };
+        w.onmessage = e => { const t = performance.now(), m = JSON.parse(e.data); p.b.recv(e.data); if (m.t === 'pong') { ping.push(t - m.a); if (m.g !== undefined) srv.push(m); } if (m.t === 's') { if (p.last && t - p.last < 5000) gap.push(t - p.last); p.last = t; if (!i) { if (k0 === null || m.k < k1) { k0 = m.k; T0 = t; } k1 = m.k; w1 = t; } } else if (m.t === 'meet' || m.t === 'back') { p.last = 0; if (!i) k0 = null; } if (m.t === 'end' && !i) { games++; k0 = null; setTimeout(() => p.b.send({ t: 'start' }), 800); } }; }); await dial(true); await new Promise(r => setTimeout(r, 250)); ps.push(p); }
+    ps[0].b.send({ t: 'ai', n: ai }); await new Promise(r => setTimeout(r, 300)); ps[0].b.send({ t: 'start' }); const s = performance.now(); let last = s, pt = 0;
+    await new Promise(done => { const h = setInterval(() => { const n = performance.now(), dt = Math.min(.25, (n - last) / 1000); last = n; for (const p of ps) p.b.step(dt); if (n - pt > 1000) { pt = n; for (const p of ps) p.b.send({ t: 'ping', a: n }); $('o').textContent = `${Math.round((n - s) / 1000)}초 / 90초, 소식 ${gap.length}개, 끊김 ${drops}`; } if (n - s > 90000) { clearInterval(h); done(); } }, 33); });
+    over = true; for (const p of ps) { try { p.ws.send('{"t":"bye"}'); p.ws.close(); } catch { } }
+    row('AI 학생', ai + '명 (귀신은 따로 하나)'); row('왕복 지연 보통 / 나쁠 때', `${q(ping, .5)} / ${q(ping, .95)} ms`); row('소식 간격 보통 / 나쁠 때 / 최악 (정상 100)', `${q(gap, .5)} / ${q(gap, .95)} / ${q(gap, 1)} ms`); row('0.25초 넘게 늦은 소식', `${gap.filter(v => v > 250).length} / ${gap.length}`); row('서버가 가장 길게 멈칫한 시간', srv.length ? Math.max(...srv.map(m => m.g)) + ' ms' : '-'); row('서버 속도 (정상 100)', srv.length ? `${q(srv.map(m => m.r), .5)}%, 가장 느릴 때 ${Math.min(...srv.slice(3).map(m => m.r))}%` : '-'); row('끊김', drops + '번'); row('되돌려진 횟수', ps.reduce((n, p) => n + p.b.tp, 0) + '번'); $('o').textContent = '끝났어요'; for (const b of document.querySelectorAll('button')) b.disabled = false;
+  }
+  for (const b of document.querySelectorAll('[data-ai]')) b.onclick = () => test(+b.dataset.ai).catch(e => { $('o').textContent = '시험하지 못했어요: ' + e.message; for (const c of document.querySelectorAll('button')) c.disabled = false; });
+}
+</script></body></html>
