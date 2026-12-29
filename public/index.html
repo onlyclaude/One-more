@@ -73,6 +73,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--exit);outline-o
 .touch #pad{display:flex}
 #pad button{width:78px;height:78px;border-radius:50%;padding:0;font-size:15px}
 #pad button[aria-pressed=true]{background:#e9e6d6;color:#0b1213;border-color:#e9e6d6}
+#wind{position:fixed;left:50%;bottom:78px;width:190px;height:6px;margin-left:-95px;background:#0b1213c4;border-radius:3px;overflow:hidden;opacity:0;transition:opacity .4s;pointer-events:none}#wind.on{opacity:1}#wind i{display:block;height:100%;background:#e9e6d6;transform-origin:left}#wind.out i{background:#ef7a6d}#pad #bRun.out{opacity:.45}
 #stick{position:fixed;width:124px;height:124px;margin:-62px 0 0 -62px;border:2px solid #e9e6d655;border-radius:50%;opacity:0;pointer-events:none}
 #stick.on{opacity:1}
 #knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:#e9e6d688}
@@ -85,7 +86,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--exit);outline-o
   <div id="tag"></div>
   <button id="act"><kbd class="kb">E</kbd><span id="actText"></span></button>
   <div id="top"><button id="bMap">안내도</button><button id="bSet">설정</button></div>
-  <div id="hint"><span class="kb">WASD 걷기, 화살표나 마우스 둘러보기, Shift 달리기, F 손전등, E 줍기와 신고, M 안내도</span><span class="tc">왼쪽을 밀면 걷고, 오른쪽을 밀면 둘러봐요. 주황빛이 도는 퓨즈를 찾으세요</span></div>
+  <div id="hint"><span class="kb">WASD 걷기, 화살표나 마우스 둘러보기, Shift 달리기(오래 못 달려요), F 손전등, E 줍기와 신고, M 안내도</span><span class="tc">왼쪽을 밀면 걷고, 오른쪽을 밀면 둘러봐요. 주황빛이 도는 퓨즈를 찾으세요</span></div>
+  <div id="wind" aria-hidden="true"><i></i></div>
   <div id="pad"><button id="bRun" aria-pressed="false">달리기</button><button id="bTorch" aria-pressed="true">손전등</button></div>
 </div>
 <div id="veil"></div>
@@ -212,7 +214,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--exit);display:block}
 <section id="help" aria-label="규칙"><div>
   <h2>살아서 나가는 법</h2>
   <ul>
-    <li><img src="help1.jpg" alt="책상 위에서 주황빛이 나는 퓨즈"><h3>퓨즈를 찾아요</h3><p>주황빛이 도는 퓨즈가 두 층에 흩어져 있어요. 한 번에 두 개까지 들어요.</p></li>
+    <li><img src="help1.jpg" alt="책상 위에서 주황빛이 나는 퓨즈"><h3>퓨즈를 찾아요</h3><p>주황빛이 도는 퓨즈가 두 층에 흩어져 있어요. 자리는 판마다 바뀌어요. 한 번에 두 개까지 들어요.</p></li>
     <li><img src="help2.jpg" alt="퓨즈를 끼운 현관 배전함"><h3>배전함에 끼워요</h3><p>현관 배전함에 여덟 개를 끼우면 정문이 열려요. 밖으로 나가면 살아요.</p></li>
     <li><img src="help3.jpg" alt="손전등을 든 두 사람"><h3>귀신을 의심해요</h3><p>한 명은 귀신이에요. 그림자가 없거나, 발소리가 늦거나, 손전등이 깜빡여요.</p></li>
     <li><img src="help4.jpg" alt="쓰러진 사람 옆의 켜진 손전등"><h3>신고하고 투표해요</h3><p>쓰러진 사람을 보면 신고해요. 정해진 문장으로 이야기하고 한 명을 뽑아 쫓아내요.</p></li>

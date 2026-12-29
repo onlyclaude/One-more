@@ -57,6 +57,7 @@ const World = (() => {
   let out = solid;
   const colliders = [], lights = [], footprints = [], tall = [], edges = new Map();
   let M = { x: 0, y: 0, z: 0, c: 1, s: 0 };
+  const things = [], mark = (x0, y0, z0, x1, y1, z1, top) => { if (out !== solid || y0 + M.y > 1.4) return; const c = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => tp([x, 0, z])), X = c.map(p => p[0]), Z = c.map(p => p[2]); things.push({ b: [Math.min(...X), y0 + M.y, Math.min(...Z), Math.max(...X), y1 + M.y, Math.max(...Z)], M, r: top && [x0, z0, x1, z1] }); };
   const at = (x, z, ry, fn, y = 0) => {
     const p = M, c = Math.cos(ry), s = Math.sin(ry);
     M = { x: p.x + x * p.c + z * p.s, y: p.y + y, z: p.z - x * p.s + z * p.c, c: p.c * c - p.s * s, s: p.s * c + p.c * s };
@@ -86,7 +87,7 @@ const World = (() => {
   // 상자. s: 텍스처 배율(1/m), ls: 면별 층 [x1,x0,z1,z0,y1,y0], skip: 그리지 않을 면
   function box(x0, y0, z0, x1, y1, z1, opt = {}) {
     const o = { ...DEF, ...opt }, s = o.s || 1, w = x1 - x0, h = y1 - y0, d = z1 - z0, sk = o.skip || '';
-    const wx = M.x, wz = M.z; // 세계 좌표 기준으로 무늬가 이어지게
+    mark(x0, y0, z0, x1, y1, z1, !sk.includes('T')); const wx = M.x, wz = M.z; // 세계 좌표 기준으로 무늬가 이어지게
     const f = (k, i, pts, n, ua, ub, va, vb) => {
       if (sk.includes(k)) return;
       const oo = o.ls ? { ...o, l: o.ls[i] } : o;
@@ -113,7 +114,7 @@ const World = (() => {
   function cyl(a, b, r0, r1, seg, opt = {}) {
     const o = { ...DEF, ...opt }, d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], len = Math.hypot(...d), u = d.map(v => v / len);
     const t = Math.abs(u[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
-    let e1 = [u[1] * t[2] - u[2] * t[1], u[2] * t[0] - u[0] * t[2], u[0] * t[1] - u[1] * t[0]]; const m = Math.hypot(...e1); e1 = e1.map(v => v / m);
+    let e1 = [u[1] * t[2] - u[2] * t[1], u[2] * t[0] - u[0] * t[2], u[0] * t[1] - u[1] * t[0]]; const m = Math.hypot(...e1); e1 = e1.map(v => v / m); { const R = Math.max(r0, r1), lo = i => Math.min(a[i], b[i]) - R, hi = i => Math.max(a[i], b[i]) + R; mark(lo(0), lo(1), lo(2), hi(0), hi(1), hi(2)); }
     const e2 = [u[1] * e1[2] - u[2] * e1[1], u[2] * e1[0] - u[0] * e1[2], u[0] * e1[1] - u[1] * e1[0]];
     const ring = k => { const q = k / seg * Math.PI * 2, c = Math.cos(q), s = Math.sin(q); return e1.map((v, i) => v * c + e2[i] * s); };
     for (let k = 0; k < seg; k++) {
@@ -122,7 +123,7 @@ const World = (() => {
     }
   }
   function lathe(prof, seg, opt = {}, cx = 0, cz = 0) { // prof: [[반지름, 높이], ...] 아래에서 위로
-    const o = { ...DEF, ...opt };
+    const o = { ...DEF, ...opt }, R = Math.max(...prof.map(p => p[0])); mark(cx - R, prof[0][1], cz - R, cx + R, prof[prof.length - 1][1], cz + R);
     for (let j = 0; j < prof.length - 1; j++) {
       const [r0, y0] = prof[j], [r1, y1] = prof[j + 1], ny = r0 - r1, nr = y1 - y0, m = Math.hypot(ny, nr) || 1;
       for (let k = 0; k < seg; k++) {
@@ -619,7 +620,10 @@ const World = (() => {
   // 퓨즈가 놓일 수 있는 자리 [x, 높이, z]
   const SPOTS = [[8.82, 1.04, 4], [11.18, 1.04, 4], [5, 1.04, 17.82], [5, 1.04, 20.18], [28.95, .87, 2.55], [32.15, .87, 5.75], [41, .9, .4], [47.6, 1.2, 2.6], [23.2, 1.05, 25.8], [16, .75, 23], [21, .75, 23], [48.5, .74, 18.2], [54.4, .62, 17.6], [49.65, .74, 21.1], [52.75, .74, 23.1], [4.2, .78, 36.9], [8.7, .42, 35.4], [16.52, .74, 33.15], [16, .82, 37.55], [34.4, .85, 33.3], [48.4, .74, 34.6], [52.3, .95, 37.1], [30, .45, 25.4], [40.6, .45, 12.3], [21.4, .01, 6.7],
     ...[[8.82, 1.04, 4], [11.18, 1.04, 4], [5, 1.04, 17.82], [5, 1.04, 20.18], [28.95, .87, 2.55], [32.15, .87, 5.75], [44.9, .8, 1.2], [52.2, .4, 3.2], [48, .76, 6.6], [19, .95, 12.2], [51.6, .8, 16.4], [54.8, .9, 23], [48.2, .8, 21.6], [5, .74, 34], [1.1, .8, 37.3], [17.9, .75, 34.6], [20.6, .9, 37.4], [28, .42, 34.4], [32.8, .9, 37.2], [34.4, .85, 33.3], [53.9, .5, 34], [47.4, .75, 37.2]].map(([x, y, z]) => [x + OFF, y, z])];
-  function pickFuses(n, random = Math.random) { const s = SPOTS.map(p => ({ p, r: roomAt(p[0], p[2]).id, k: random() })).sort((a, b) => a.k - b.k), used = new Set(), o = []; for (const q of s) if (!used.has(q.r) && o.length < n) { used.add(q.r); o.push({ x: q.p[0], y: q.p[1], z: q.p[2], a: random() * 6.28 }); } return o; }
+  // 빈 책상, 탁자, 선반의 윗면에서 퓨즈를 올려 둘 수 있는 자리를 모두 찾음
+  const near = new Map(); for (const t of things) for (let x = Math.floor(t.b[0]); x <= Math.floor(t.b[3]); x++) for (let z = Math.floor(t.b[2]); z <= Math.floor(t.b[5]); z++) { const k = x * 1000 + z; near.has(k) ? near.get(k).push(t) : near.set(k, [t]); }
+  const clearAt = (x, y, z, r = .13) => { for (const X of [Math.floor(x - r), Math.floor(x + r)]) for (const Z of [Math.floor(z - r), Math.floor(z + r)]) for (const { b } of near.get(X * 1000 + Z) || []) if (b[4] > y + .012 && b[1] < y + .3 && b[0] < x + r && b[3] > x - r && b[2] < z + r && b[5] > z - r) return false; return true; };
+  const tops = SPOTS.map(p => [...p]); for (const t of things) { const r = t.r, y = t.b[4]; if (!r || y < .38 || y > 1.12) continue; const w = r[2] - r[0], d = r[3] - r[1]; if (w < .4 || d < .4) continue; const nx = Math.min(6, Math.ceil(w / .5)), nz = Math.min(6, Math.ceil(d / .5)); M = t.M; for (let a = 0; a < nx; a++) for (let c = 0; c < nz; c++) { const p = tp([r[0] + w * (a + .5) / nx, 0, r[1] + d * (c + .5) / nz]), q = roomAt(p[0], p[2]); if (q && !['hall', 'void', 'stairs'].includes(q.kind) && clearAt(p[0], y, p[2])) tops.push([p[0], y, p[2]]); } } M = { x: 0, y: 0, z: 0, c: 1, s: 0 };
 
   function pack(buf) {
     const cs = [...buf.chunks.values()]; let nv = 0, ni = 0; for (const c of cs) { nv += c.n; ni += c.i.length; }
@@ -631,7 +635,7 @@ const World = (() => {
     }
     return { v, idx, parts };
   }
-  const api = { gateOpen: false, edge, OFF, H2, fl, rx, dist, height, stairAt, STAIRS, PANEL, SPOTS, pickFuses, sight, hidden, surface, W, H, CEIL, ROOMS, DOORS, L, signNames, lights, footprints, colliders, STATUE, idAt, roomAt, move, collide, mesh: () => ({ solid: pack(solid), clear: pack(clear), statue: pack(statue), fuse: pack(fuse), fuseLie: pack(fuseLie), leaf: pack(leaf), chain: pack(chain), ...Object.fromEntries(Object.entries(part).map(([k, v]) => [k, pack(v)])) }), spawn: { x: 28, z: 35.2, yaw: 0 }, FL };
+  const api = { gateOpen: false, edge, OFF, H2, fl, rx, dist, height, stairAt, STAIRS, PANEL, SPOTS, tops, clearAt, sight, hidden, surface, W, H, CEIL, ROOMS, DOORS, L, signNames, lights, footprints, colliders, STATUE, idAt, roomAt, move, collide, mesh: () => ({ solid: pack(solid), clear: pack(clear), statue: pack(statue), fuse: pack(fuse), fuseLie: pack(fuseLie), leaf: pack(leaf), chain: pack(chain), ...Object.fromEntries(Object.entries(part).map(([k, v]) => [k, pack(v)])) }), spawn: { x: 28, z: 35.2, yaw: 0 }, FL };
   return api;
 })();
 if (typeof module !== 'undefined') module.exports = World;

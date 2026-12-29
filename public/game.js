@@ -3,7 +3,7 @@
   const $ = id => document.getElementById(id), W = World, put3 = (x, y, z, a, s) => Engine.model(W.rx(x), y + W.height(x, z), z, a, s), canvas = $('view');
   const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem('onemore.' + k)); return v ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('onemore.' + k, JSON.stringify(v)); } catch { } } };
   const opt = Object.assign({ bright: 100, look: 100, vol: 100, quality: 'auto', gore: true, fps: false, teach: true }, store.get('opt', {}));
-  const me = { ...W.spawn, pitch: 0, vx: 0, vz: 0, bob: 0, stride: 0, lean: 0, torch: 1, torchOn: true, tyaw: 0, tpitch: 0 };
+  const me = { ...W.spawn, pitch: 0, vx: 0, vz: 0, bob: 0, stride: 0, lean: 0, torch: 1, torchOn: true, tyaw: 0, tpitch: 0, wind: 1, spent: false, rest: 0 };
   const visited = new Set(); let mode = 'title', room = null, statueA = Math.PI, statueSeen = false, scale = 1, slow = 0, fast = 0, shadow = true, last = 0, time = 0, hintT = 0;
   const HALLS = new Set(['hall']), listed = W.ROOMS.filter(r => !HALLS.has(r.kind) && r.kind !== 'void' && !(r.kind === 'stairs' && r.f));
 
@@ -91,7 +91,7 @@
     M = null; draft = null; meetT = 0; sure = undefined; target = null; const cols = m ? m.cols.map(c => COLORS[c]) : [COLORS[0]]; if (m) { NEED = m.need; HOLD = m.hold; }
     G = { mine: cols[0], agents: cols.slice(1).map((color, i) => ({ i: i + 1, id: i, color, x: 28, z: 34, yaw: 0, head: 0, stride: 0, amp: 0, torch: true, run: false, bare: false, grab: false, hid: true, gone: false })), bodies: [], scenes: [], stains: [], known: m ? m.known.map(i => cols[i][0]) : [], fresh: [], odd: COLORS[m ? m.ac : 1], dead: false, out: false, dying: 0, killer: null, watch: 0, fuses: m ? m.f.map(fuse) : [], carry: 0, placed: m ? m.placed : 0, put: 0, power: 0, gate: 0, t: m ? m.tm : 0, seen: 0, app: null, trail: [], snaps: [], late: [], lag: 0, sounds: [], off: null, clock: null, jit: 0, q: m ? m.q : 0, live: !!m, sent: 0, busy: 0 };
     document.body.classList.remove('ghosted'); $('veil').classList.remove('on'); $('act').classList.remove('on'); $('act').dataset.t = '';
-    W.gateOpen = false; room = null; statueA = Math.PI; statueSeen = false; if (!m || !m.re) { visited.clear(); steps = 0; } const at = m ? { x: m.x, z: m.z, yaw: m.y } : W.spawn; Object.assign(me, at, { pitch: 0, vx: 0, vz: 0, torchOn: true, torch: 1, tyaw: at.yaw, tpitch: 0 }); roster(); setRun(false); $('bTorch').setAttribute('aria-pressed', true); goal(); if (baked) bake();
+    W.gateOpen = false; room = null; statueA = Math.PI; statueSeen = false; if (!m || !m.re) { visited.clear(); steps = 0; } const at = m ? { x: m.x, z: m.z, yaw: m.y } : W.spawn; Object.assign(me, at, { pitch: 0, vx: 0, vz: 0, torchOn: true, torch: 1, tyaw: at.yaw, tpitch: 0, wind: 1, spent: false, rest: 0 }); roster(); setRun(false); $('bTorch').setAttribute('aria-pressed', true); goal(); if (baked) bake();
   }
   const fuse = f => ({ id: f[0], x: f[1], y: f[2], z: f[3], a: f[4], got: false });
   let baked = false; const gateItems = () => { const o = G.gate * G.gate * (3 - 2 * G.gate) * 1.35, r = [{ mesh: 'leaf', m: put3(27, 0, 37.92, -o) }, { mesh: 'leaf', m: put3(29, 0, 37.92, Math.PI + o) }]; if (!W.gateOpen) r.push({ mesh: 'chain', m: put3(28, 0, 37.92, Math.PI) }); return r; };
@@ -103,7 +103,7 @@
   // ---- 연결 ---- 혼자 하기는 이 기기 안의 규칙과, 친구와 하기는 인터넷 서버와 주고받음
   let link = null, inn = { l: [], ai: 0, code: '' }, simT = 0; const net = { ws: null, code: '', key: null, name: '', tries: 0, heard: 0, on: false, lastPing: 0, ms: 0, drops: 0, srv: {}, back: false, wiped: false };
   const now = () => link && link.solo ? simT : performance.now(), send = o => { if (link) link.send(o); };
-  function solo() { quit(); const h = new Host.Room({ solo: true, habit: store.get('habit', null), onEnd: r => { if (r.habit) store.set('habit', Habit.merge(store.get('habit', null), r.habit)); } }), id = h.join(s => handle(JSON.parse(s)), { n: '나', teach: opt.teach ? 1 : 0 }); link = { solo: true, h, acc: 0, send: o => h.receive(id, JSON.stringify(o)) }; Sound.init(); send({ t: 'start' }); }
+  function solo() { quit(); const h = new Host.Room({ solo: true, habit: store.get('habit', null), last: store.get('rooms', []), onEnd: r => { if (r.habit) store.set('habit', Habit.merge(store.get('habit', null), r.habit)); } }), id = h.join(s => handle(JSON.parse(s)), { n: '나', teach: opt.teach ? 1 : 0 }); link = { solo: true, h, acc: 0, send: o => h.receive(id, JSON.stringify(o)) }; Sound.init(); send({ t: 'start' }); store.set('rooms', h.last); }
   function quit() { net.on = false; if (net.ws) { const w = net.ws; net.ws = null; try { w.send('{"t":"bye"}'); w.close(); } catch { } } link = null; net.key = null; net.code = ''; $('lost').hidden = true; }
   const wsBase = () => location.origin.replace(/^http/, 'ws');
   function dial(fresh) {
@@ -193,7 +193,7 @@
     $('mText').textContent = o ? (m.g ? `${jo(nameOf2(o), '은', '는')} 사람이 아니었다` : `${o === self ? '나는' : jo(nameOf2(o), '은', '는')} 사람이었다`) : m.tie ? '표가 갈렸다. 아무도 나가지 않았다' : '아무도 뽑히지 않았다'; if (o) { G.known.push(nameOf2(o)); roster(); } $('mGo').hidden = G.dead; $('mGo').disabled = false; $('mGo').textContent = '다시 흩어지기'; if (!G.dead) $('mGo').focus();
   }
   function back(m) { // 회의가 끝나고 현관에 다시 모임
-    M = null; G.snaps = []; G.late = []; G.off = null; G.clock = null; G.app = null; G.q = m.q; G.known = m.known.map(i => i ? G.agents[i - 1].color[0] : G.mine[0]); if (m.dead) { if (!G.dead) enterShade(); } else Object.assign(me, { x: m.x, z: m.z, yaw: m.y, tyaw: m.y, pitch: 0, tpitch: 0, vx: 0, vz: 0 }); roster(); goal(); resume();
+    M = null; G.snaps = []; G.late = []; G.off = null; G.clock = null; G.app = null; G.q = m.q; G.known = m.known.map(i => i ? G.agents[i - 1].color[0] : G.mine[0]); if (m.dead) { if (!G.dead) enterShade(); } else Object.assign(me, { x: m.x, z: m.z, yaw: m.y, tyaw: m.y, pitch: 0, tpitch: 0, wind: 1, spent: false, vx: 0, vz: 0 }); roster(); goal(); resume();
   }
   // 죽은 뒤에는 남은 사람을 뒤에서 구경
   const cam = { x: 0, z: 0, y: 1.7, yaw: 0, lx: 28, lz: 34 }, alive = () => G.agents.filter(a => !a.hid && !G.known.includes(a.color[0]));
@@ -249,13 +249,15 @@
   const entryNote = t => { $('lErr').textContent = t; };
 
   // ---- 움직임 ----
-  let turn = 0, tilt = 0;
+  let turn = 0, tilt = 0, windW = -1;
+  // 숨 막대: 가득 차 있으면 숨김
+  function wind() { const w = Math.round(me.wind * 100); if (w === windW) return; windW = w; const el = $('wind'); el.classList.toggle('on', w < 100); el.classList.toggle('out', me.spent); el.firstElementChild.style.transform = `scaleX(${w / 100})`; $('bRun').classList.toggle('out', me.spent); }
   function step(dt) {
-    if (G.dead || G.dying) return play(dt);
+    if (G.dead || G.dying) { me.wind = 1; me.spent = false; wind(); return play(dt); }
     const tx = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0), ty = (held.has('up') ? 1 : 0) - (held.has('down') ? 1 : 0), q = 1 - Math.exp(-dt * 13);
-    turn += (tx * 2.1 - turn) * q; tilt += (ty * 1.3 - tilt) * q; me.yaw += turn * dt * opt.look / 100; me.pitch = Math.max(-1.25, Math.min(1.25, me.pitch + tilt * dt * opt.look / 100));
+    turn += (tx * 3.6 - turn) * q; tilt += (ty * 2 - tilt) * q; me.yaw += turn * dt * opt.look / 100; me.pitch = Math.max(-1.25, Math.min(1.25, me.pitch + tilt * dt * opt.look / 100));
     let mx = (held.has('d') ? 1 : 0) - (held.has('a') ? 1 : 0) + stick.x, mz = (held.has('w') ? 1 : 0) - (held.has('s') ? 1 : 0) - stick.y; const m = Math.hypot(mx, mz); if (m > 1) { mx /= m; mz /= m; }
-    const run = (held.has('run') || runLock) && mz > .3, sp = run ? 4.3 : 2.3, c = Math.cos(me.yaw), s = Math.sin(me.yaw), gx = (c * mx + s * mz) * sp, gz = (s * mx - c * mz) * sp, a = 1 - Math.exp(-dt * 9);
+    const run = AI.breathe(me, (held.has('run') || runLock) && mz > .3, m > .1, dt); wind(); const sp = run ? 4.3 : 2.3, c = Math.cos(me.yaw), s = Math.sin(me.yaw), gx = (c * mx + s * mz) * sp, gz = (s * mx - c * mz) * sp, a = 1 - Math.exp(-dt * 9);
     me.vx += (gx - me.vx) * a; me.vz += (gz - me.vz) * a;
     let ax = 0, az = 0; for (const o of G.agents) if (!o.gone) { const dx = me.x - o.x, dz = me.z - o.z, d = Math.hypot(dx, dz); if (d < .62 && d > .001) { ax += dx / d * (.62 - d) * 6; az += dz / d * (.62 - d) * 6; } }
     const [x, z] = W.move(me.x, me.z, (me.vx + ax) * dt, (me.vz + az) * dt, .27), d = Math.hypot(W.rx(x) - W.rx(me.x), z - me.z); me.x = x; me.z = z;
@@ -292,7 +294,7 @@
     if (!link) return; const alone = link.solo;
     if (alone && (mode === 'play' || mode === 'meet')) { link.acc += dt; while (link && link.solo && link.acc >= Host.STEP) { link.acc -= Host.STEP; simT += Host.STEP * 1000; link.h.step(); } if (!link) return; }
     if (!G.live) { ping(); return; }
-    if (mode === 'play') step(dt); else if (!alone && (mode === 'map' || mode === 'set')) { me.vx = me.vz = 0; play(dt); }
+    if (mode === 'play') step(dt); else if (!alone && (mode === 'map' || mode === 'set')) { me.vx = me.vz = 0; AI.breathe(me, false, false, dt); wind(); play(dt); }
     if (mode === 'meet' && M && !M.done) { M.t += raw; M.left -= raw; clock(); }
     if (!G.dead && !G.dying && mode !== 'meet' && (sendT += raw) > .066) { sendT = 0; const run = Math.hypot(me.vx, me.vz) > 3 ? 1 : 0; send({ t: 'p', x: Math.round(me.x * 100) / 100, z: Math.round(me.z * 100) / 100, y: Math.round(me.yaw * 100) / 100, r: run, l: me.torchOn ? 1 : 0, q: G.q }); } ping();
   }

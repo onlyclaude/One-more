@@ -50,7 +50,7 @@ const AI = (() => {
   const POINTS = new Map(W.ROOMS.filter(r => r.kind !== 'hall' && r.kind !== 'void').map(r => { const p = W.SPOTS.filter(s => W.roomAt(s[0], s[2]) === r).map(s => [s[0], s[2]]); if (r.kind === 'lobby') p.push([24.6, 33], [31, 32]); return [r.id, p]; }));
 
   function create(id, color, x, z, habit = null) {
-    return { id, color, x, z, yaw: rr(-.5, .5), head: 0, vx: 0, vz: 0, path: null, pi: 0, state: 'idle', wait: rr(.6, 3.5), lookT: 0, lookAt: 0, carry: 0, torch: true, stride: 0, foot: 0, amp: 0, run: false, seen: new Map(), greet: new Map(), next: null, stuck: 0, think: 0, pause: rr(5, 14), scared: 0, gone: false,
+    return { id, color, x, z, yaw: rr(-.5, .5), head: 0, vx: 0, vz: 0, path: null, rush: false, wind: 1, spent: false, rest: 0, pi: 0, state: 'idle', wait: rr(.6, 3.5), lookT: 0, lookAt: 0, carry: 0, torch: true, stride: 0, foot: 0, amp: 0, run: false, seen: new Map(), greet: new Map(), next: null, stuck: 0, think: 0, pause: rr(5, 14), scared: 0, gone: false,
       // 성격: 걸음 속도, 꼼꼼함, 겁, 사람을 따라다니는 정도
       habit, pace: rand() < .75 ? 2.3 : rr(1.9, 2.3), care: rr(.45, .95), fear: rand(), social: rand(), busy: false, clock: 0,
       // 귀신일 때만 씀. fake: 들고 있는 척하는 퓨즈 수
@@ -63,7 +63,7 @@ const AI = (() => {
     if (!G.plan) return took(a, path(a.x, a.z, x, z, G.gateOpen), run, next); const r = a.req = {}; if (!(a.state === 'walk' && a.path && next === 'stalk' && a.next === 'stalk')) { a.path = null; a.state = 'plan'; a.wait = 20; } a.next = next;
     G.plan.ask({ who: a, x0: a.x, z0: a.z, x1: x, z1: z, gate: G.gateOpen, done: p => { if (a.req !== r || a.gone) return; a.req = null; took(a, p, run, next); } });
   };
-  const took = (a, p, run, next) => { if (!p || p.length < 2) { a.state = 'idle'; a.wait = rr(.3, .8); if (p && next) { a.path = null; a.state = 'arrive'; a.next = next; } else a.next = null; return; } a.path = p; a.pi = 1; a.state = 'walk'; a.run = !!run; a.next = next; a.stuck = 0; a.best = 1e9; };
+  const took = (a, p, run, next) => { if (!p || p.length < 2) { a.state = 'idle'; a.wait = rr(.3, .8); if (p && next) { a.path = null; a.state = 'arrive'; a.next = next; } else a.next = null; return; } a.path = p; a.pi = 1; a.state = 'walk'; a.rush = !!run; a.next = next; a.stuck = 0; a.best = 1e9; };
   const look = (a, x, z, t) => { a.lookT = t; a.lookAt = [x, z]; };
 
   function chooseRoom(a, G) {
@@ -93,7 +93,7 @@ const AI = (() => {
     else { const far = [...POINTS.keys()].map(k => W.ROOMS[k]).filter(r => { const d = W.dist((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2, a.x, a.z); return d > 12 && d < 36 && POINTS.get(r.id).length; }), r = far[Math.floor(rand() * far.length)], q = r && POINTS.get(r.id)[0]; if (q) { a.room = r.id; a.todo = []; go(a, G, q[0], q[1], rand() < .5, 'search'); } }
   }
   // 신고한 뒤 모두 현관에 다시 모였을 때
-  function regroup(a, x, z, cx, cz, cd) { Object.assign(a, { x, z, yaw: Math.atan2(cx - x, -(cz - z)), head: 0, vx: 0, vz: 0, path: null, req: null, next: null, state: 'idle', wait: rr(.3, 3.2), hold: 0, scared: 0, follow: null, goal: null, prey: null, torch: true, shock: null, selfReport: 0, lookT: 0, sweep: 0 }); if (a.ghost) a.cd = cd; }
+  function regroup(a, x, z, cx, cz, cd) { Object.assign(a, { x, z, yaw: Math.atan2(cx - x, -(cz - z)), head: 0, vx: 0, vz: 0, path: null, req: null, rush: false, wind: 1, spent: false, rest: 0, next: null, state: 'idle', wait: rr(.3, 3.2), hold: 0, scared: 0, follow: null, goal: null, prey: null, torch: true, shock: null, selfReport: 0, lookT: 0, sweep: 0 }); if (a.ghost) a.cd = cd; }
 
   function decide(a, G) {
     if (G.gateOpen && a.ghost) { if (Math.hypot(a.x - 28, a.z - 33) < 2.5) { look(a, 28, 38, 3); a.wait = 3; return; } return go(a, G, 28 + rr(-1.5, 1.5), 32.6, false, 'rest'); }
@@ -101,17 +101,30 @@ const AI = (() => {
     const left = G.need - G.placed, held = G.people.reduce((n, p) => n + (p.gone ? 0 : p.carry), 0);
     const have = a.ghost ? a.fake : a.carry; if (have && (have >= G.maxCarry || held >= left || rand() < .4)) return go(a, G, W.PANEL.x - rr(.5, 1.1), W.PANEL.z + rr(-.45, .3), rand() < .3, 'panel');
     if (rand() < .05 + a.social * .1) { const o = G.people.filter(p => p !== a && !p.gone && Math.hypot(p.x - a.x, p.z - a.z) < 14).sort(() => rand() - .5)[0]; if (o) { a.follow = { who: o, t: rr(4, 10) }; return go(a, G, o.x, o.z, false, 'follow'); } }
-    const id = chooseRoom(a, G), pts = POINTS.get(id).slice().sort(() => rand() - .5), n = 1 + (rand() < a.care ? 1 : 0), r = W.ROOMS[id]; a.room = id; a.todo = pts.slice(0, n); if (rand() < .4) a.todo.push([rr(r.x0 + 1, r.x1 - 1), rr(r.z0 + 1, r.z1 - 1)]);
+    const id = chooseRoom(a, G), pts = POINTS.get(id).slice().sort(() => rand() - .5), n = 1 + (rand() < a.care ? 1 : 0), r = W.ROOMS[id]; a.room = id; a.todo = pts.slice(0, n); const fl = STAND.get(id); if (fl && rand() < .55 + a.care * .4) a.todo.push(fl[Math.floor(rand() * fl.length)]); // 퓨즈가 아무 데나 있을 수 있으니 방 안을 더 둘러봄
     const p = a.todo.shift(); go(a, G, p[0], p[1], rand() < (a.habit ? a.habit.run(.16) : .16), 'search');
   }
   function arrive(a, G) {
-    const n = a.next; a.next = null; a.state = 'idle'; a.run = false;
+    const n = a.next; a.next = null; a.state = 'idle'; a.rush = false;
     if (n === 'exit') { a.gone = true; return; }
     if (n === 'panel') { if (a.carry || a.fake) { a.state = 'put'; a.wait = .7; look(a, W.PANEL.x, W.PANEL.z, 3); } else a.wait = rr(.4, 1.2); return; }
     if (n === 'fuse') { const f = a.goal; if (f && !f.got && Math.hypot(f.x - a.x, f.z - a.z) < 1.9) { a.state = 'pick'; a.wait = rr(.35, .8); look(a, f.x, f.z, 1.5); } else { a.wait = rr(.6, 1.6); a.sweep = rr(.8, 1.6); } return; }
     if (n === 'follow') { const f = a.follow; if (f && f.t > 0 && !f.who.gone) { look(a, f.who.x, f.who.z, 1); a.wait = rr(.3, .8); a.state = 'tail'; } else a.wait = rr(.5, 1.5); return; }
     if (n === 'search') { a.wait = rr(.7, 1.6) + a.care * .7; a.sweep = a.wait; a.state = 'search'; return; }
     a.wait = rr(.4, 1.4);
+  }
+  // ---- 퓨즈 자리 ---- 판마다 새로 고름. 손이 닿는 책상 위나 바닥 아무 데나, 지난 판에 나온 방은 빼고
+  const STAND = new Map(), TOPS = new Map(); { const put = (m, r, v) => m.has(r) ? m.get(r).push(v) : m.set(r, [v]);
+    for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) { const k = j * GW + i, x = i * S, z = j * S; if (free[k] !== 1 || near[k]) continue; const r = W.roomAt(x, z); if (r && !['hall', 'void', 'stairs', 'lobby', 'yard'].includes(r.kind) && W.clearAt(x, .02, z)) put(STAND, r.id, [x, z]); }
+    for (const p of W.tops) { const k = nearest(p[0], p[2], false); if (k < 0) continue; const x = k % GW * S, z = ((k / GW) | 0) * S; if (Math.hypot(x - p[0], z - p[2]) < 1.15 && !W.sight(x, z, p[0], p[2]).solid) put(TOPS, W.roomAt(p[0], p[2]).id, p); } }
+  function pickFuses(n, last = [], random = Math.random) {
+    const mix = l => l.map(v => [random(), v]).sort((a, b) => a[0] - b[0]).map(v => v[1]), any = l => l[Math.floor(random() * l.length)], ids = mix([...TOPS.keys()]), want = [3 + Math.floor(random() * (n - 5)), 0], o = []; want[1] = n - want[0];
+    for (const skip of [last, []]) for (const id of ids) { const f = W.fl(TOPS.get(id)[0][0]); if (!want[f] || skip.includes(id) || o.some(q => q.room === id)) continue; want[f]--; const g = STAND.get(id), low = g && random() < .3, p = low ? any(g) : any(TOPS.get(id)); o.push({ x: p[0], y: low ? .01 : p[1], z: low ? p[1] : p[2], a: random() * 6.28, room: id }); }
+    return o;
+  }
+  // ---- 숨 ---- 7초쯤 달리면 숨이 차고, 다 쓰면 어느 정도 돌아올 때까지 걷기만 함. 사람, AI, 귀신이 모두 같음
+  function breathe(o, want, moving, dt) {
+    const run = !!(want && !o.spent); if (run) { o.wind -= dt / 7; o.rest = .8; if (o.wind <= 0) { o.wind = 0; o.spent = true; } } else if ((o.rest -= dt) <= 0) { o.wind = Math.min(1, o.wind + dt / (moving ? 12 : 8)); if (o.wind > .35) o.spent = false; } return run;
   }
   const inView = (a, x, z, dist, cos) => { const dx = x - a.x, dz = z - a.z, d = Math.hypot(dx, dz); if (d > dist) return false; const h = a.yaw + a.head; return d < 1 || (dx * Math.sin(h) - dz * Math.cos(h)) / d > cos; };
 
@@ -136,7 +149,7 @@ const AI = (() => {
     }
     if (a.scared === 1 && !(a.hold > 0)) { a.scared = 2; a.calm = rr(5, 9); if (a.fear > .35 && !G.gateOpen && a.state !== 'put') { a.next = null; const far = [...POINTS.keys()].map(k => W.ROOMS[k]).map(r => [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2]).filter(p => { const d = W.dist(p[0], p[1], a.x, a.z); return d > 9 && d < 28; }); const p = far[Math.floor(rand() * far.length)]; if (p) go(a, G, p[0], p[1], true, 'rest'); } }
     if (a.scared === 2 && (a.calm -= dt) < 0) a.scared = 0;
-    let mvx = 0, mvz = 0, face = null;
+    let mvx = 0, mvz = 0, face = null; a.run = breathe(a, a.rush && a.state === 'walk' && !!a.path && !(a.hold > 0), a.amp > .3, dt);
     if (a.hold > 0) a.hold -= dt;
     else if (a.state === 'walk' && a.path) {
       while (a.pi < a.path.length - 1 && W.fl(a.path[a.pi][0]) !== W.fl(a.x)) { a.pi++; a.best = 1e9; a.stuck = 0; }
@@ -145,7 +158,7 @@ const AI = (() => {
       else {
         const sway = Math.sin(a.clock * 1.1 + a.id * 2) * .09, want = Math.atan2(dx, -dz) + (d > 1.5 ? sway : 0); face = want; const off = Math.abs(wrap(want - a.yaw)), sp = (a.run ? 4.3 : a.pace) * (off > 1 ? .25 : off > .5 ? .65 : 1) * (last && d < .8 ? .6 : 1);
         mvx = Math.sin(want) * sp; mvz = -Math.cos(want) * sp;
-        if (d < a.best - .05) { a.best = d; a.stuck = 0; } else if ((a.stuck += dt) > 1.1) { const n = a.next, e = a.path[a.path.length - 1]; a.stuck = 0; if (rand() < .3) { a.path = null; a.state = 'idle'; a.wait = rr(.3, 1); } else go(a, G, e[0], e[1], a.run, n); }
+        if (d < a.best - .05) { a.best = d; a.stuck = 0; } else if ((a.stuck += dt) > 1.1) { const n = a.next, e = a.path[a.path.length - 1]; a.stuck = 0; if (rand() < .3) { a.path = null; a.state = 'idle'; a.wait = rr(.3, 1); } else go(a, G, e[0], e[1], a.rush, n); }
         // 걷다가 문득 멈추거나 뒤를 돌아봄
         if ((a.pause -= dt) < 0) { const H = a.habit; a.pause = H ? H.every(rr(6, 20)) : rr(6, 20); if (!a.run && a.next !== 'fuse') { a.hold = H ? H.len(rr(.35, 1.5)) : rr(.35, 1.5); if (H && !a.prey && rand() < .25) a.torch = !(rand() < H.dark); if (rand() < (H ? H.back(.3 + a.fear * .3) : .3 + a.fear * .3)) look(a, a.x - Math.sin(a.yaw) * 5, a.z + Math.cos(a.yaw) * 5, a.hold + .2); else if (rand() < .4) a.sweep = a.hold; } }
       }
@@ -168,6 +181,6 @@ const AI = (() => {
     const [x, z] = W.move(a.x, a.z, (a.vx + px) * dt, (a.vz + pz) * dt, R, G.gateOpen), mv = Math.hypot(W.rx(x) - W.rx(a.x), z - a.z); a.x = x; a.z = z;
     a.stride += mv * (a.run ? .775 : .975); a.amp += (Math.min(1, mv / dt / 2) - a.amp) * (1 - Math.exp(-dt * 9)); const ft = Math.floor(a.stride + .25); if (ft !== a.foot) { a.foot = ft; if (a.amp > .25) G.on('step', a); }
   }
-  return { Planner, create, step, regroup, inView, path, clearLine, free, S, GW, GH };
+  return { Planner, pickFuses, breathe, create, step, regroup, inView, path, clearLine, free, S, GW, GH };
 })();
 if (typeof module !== 'undefined') module.exports = AI;
