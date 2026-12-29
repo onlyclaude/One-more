@@ -61,20 +61,20 @@ const AI = (() => {
       // 성격: 걸음 속도, 꼼꼼함, 겁, 사람을 따라다니는 정도
       habit, pace: rand() < .75 ? 2.3 : rr(1.9, 2.3), care: rr(.45, .95), fear: rand(), social: rand(), busy: false, clock: 0,
       // 귀신일 때만 씀. fake: 들고 있는 척하는 퓨즈 수
-      ghost: false, dead: false, cd: 0, prey: null, hunt: 0, fake: 0, skip: new Set(), witness: null, shock: null,
+      ghost: false, dead: false, cd: 0, prey: null, hunt: 0, fake: 0, skip: new Set(), witness: null, shock: null, recall: null, scene: null, mind: new Map(),
       // 회의에서 말할 기억: 누구를 어디서 봤는지, 내가 어디를 지나왔는지
       saw: new Map(), trail: [], odd: null };
   }
   // 길을 부탁하고 기다림. 쫓는 중이면 새 길이 나올 때까지 가던 길로 계속 감
   const go = (a, G, x, z, run, next) => {
-    if (!G.plan) return took(a, path(a.x, a.z, x, z, G.gateOpen), run, next); const r = a.req = {}; if (!(a.state === 'walk' && a.path && next === 'stalk' && a.next === 'stalk')) { a.path = null; a.state = 'plan'; a.wait = 20; } a.next = next;
+    if (!G.plan) return took(a, path(a.x, a.z, x, z, G.gateOpen), run, next); const r = a.req = {}; if (!(a.state === 'walk' && a.path && (next === 'flee' || (next === 'stalk' && a.next === 'stalk')))) { a.path = null; a.state = 'plan'; a.wait = 20; } a.next = next;
     G.plan.ask({ who: a, x0: a.x, z0: a.z, x1: x, z1: z, gate: G.gateOpen, done: p => { if (a.req !== r || a.gone) return; a.req = null; took(a, p, run, next); } });
   };
   const took = (a, p, run, next) => { if (!p || p.length < 2) { a.state = 'idle'; a.wait = rr(.3, .8); if (p && next) { a.path = null; a.state = 'arrive'; a.next = next; } else a.next = null; return; } a.path = p; a.pi = 1; a.state = 'walk'; a.rush = !!run; a.next = next; a.stuck = 0; a.best = 1e9; };
   const look = (a, x, z, t) => { a.lookT = t; a.lookAt = [x, z]; };
 
   function chooseRoom(a, G) {
-    let best = null, bs = -1e9; for (const [id, pts] of POINTS) { const shut = (BOXAT.get(id) || []).filter(b => !G.opened.has(b.id)).length; if (!pts.length && !shut) continue; const r = W.ROOMS[id], cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2, last = a.seen.get(id); let s = rr(0, 14) - W.dist(cx, cz, a.x, a.z) * .42 + Math.min(3, shut) * 2.2; if (last !== undefined) s -= 40 * Math.max(.15, 1 - (a.clock - last) / 220); for (const o of G.people) if (o !== a && !o.gone && W.idAt(o.x, o.z) === id) s -= 5 - a.social * 6; if (s > bs) { bs = s; best = id; } } return best;
+    let best = null, bs = -1e9; for (const [id, pts] of POINTS) { const shut = (BOXAT.get(id) || []).filter(b => !G.opened.has(b.id)).length; if (!pts.length && !shut) continue; const r = W.ROOMS[id], cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2, last = a.seen.get(id); let s = rr(0, 9) - W.dist(cx, cz, a.x, a.z) * .42 + Math.min(3, shut) * 2.6 - (pts.length || shut ? 0 : 6); if (a.ghost && a.scene && a.clock - a.scene.t < 90 && W.dist(cx, cz, a.scene.x, a.scene.z) < 15) s -= 45; if (!a.ghost && a.odd && !a.odd.gone && W.dist(cx, cz, a.odd.x, a.odd.z) < 9) s -= 12; if (last !== undefined) s -= 40 * Math.max(.15, 1 - (a.clock - last) / 220); for (const o of G.people) if (o !== a && !o.gone && W.idAt(o.x, o.z) === id) s -= 5 - a.social * 6 - (G.fallen && !a.ghost && o !== a.odd ? 4 * a.fear : 0); if (s > bs) { bs = s; best = id; } } return best;
   }
   // ---- 귀신 ----
   // 귀신이 아는 범위에서 상대가 혼자인지: 근처에서 볼 수 있는 다른 사람이 없어야 함
@@ -88,7 +88,7 @@ const AI = (() => {
       if (d < 1.3 && solo && !W.sight(a.x, a.z, p.x, p.z).solid) { a.path = null; a.req = null; a.state = 'strike'; a.wait = .5; a.next = null; return; }
       if (a.clock - (a.chase || 0) > .7 && !a.req) { a.chase = a.clock; go(a, G, p.x, p.z, d > 7 || (d < 3.5 && solo), 'stalk'); }
     } else if (rand() < .07) {
-      const c = G.people.filter(o => o !== a && !o.gone && Math.hypot(o.x - a.x, o.z - a.z) < 24 && alone(a, o, G)).sort((x, y) => Math.hypot(x.x - a.x, x.z - a.z) - Math.hypot(y.x - a.x, y.z - a.z))[0];
+      const c = G.people.filter(o => o !== a && !o.gone && Math.hypot(o.x - a.x, o.z - a.z) < 24 && alone(a, o, G)).sort((x, y) => Math.hypot(x.x - a.x, x.z - a.z) - x.carry * 5 - Math.hypot(y.x - a.x, y.z - a.z) + y.carry * 5)[0];
       if (c) { a.prey = c; a.hunt = 0; a.chase = -9; } else a.cd = rr(2, 6);
     }
   }
@@ -96,19 +96,19 @@ const AI = (() => {
     const p = a.prey; if (!p) { a.state = 'idle'; return; } look(a, p.x, p.z, .4); if (a.wait > 0) return;
     const hit = !p.gone && Math.hypot(p.x - a.x, p.z - a.z) < 1.8 && !W.sight(a.x, a.z, p.x, p.z).solid; a.state = 'idle'; drop(a, hit ? G.cooldown : 11);
     if (!hit) { a.wait = rr(.3, .9); return; }
-    G.on('kill', a, p); a.wait = rr(.4, 1); if (rand() < .22) { a.selfReport = rr(4.5, 8); a.wait = a.selfReport + 1; }
-    else { const far = [...POINTS.keys()].map(k => W.ROOMS[k]).filter(r => { const d = W.dist((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2, a.x, a.z); return d > 12 && d < 36 && POINTS.get(r.id).length; }), r = far[Math.floor(rand() * far.length)], q = r && POINTS.get(r.id)[0]; if (q) { a.room = r.id; a.todo = []; a.box = null; go(a, G, q[0], q[1], rand() < .5, 'search'); } }
+    G.on('kill', a, p); a.wait = rr(.4, 1); a.scene = { x: p.x, z: p.z, t: a.clock }; { const far = [...POINTS.keys()].map(k => W.ROOMS[k]).filter(r => { const d = W.dist((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2, a.x, a.z); return d > 12 && d < 36 && POINTS.get(r.id).length; }), r = far[Math.floor(rand() * far.length)], q = r && POINTS.get(r.id)[0]; if (q) { a.room = r.id; a.todo = []; a.box = null; go(a, G, q[0], q[1], rand() < .5, 'search'); } }
   }
   // 신고한 뒤 모두 현관에 다시 모였을 때
-  function regroup(a, x, z, cx, cz, cd) { Object.assign(a, { x, z, yaw: Math.atan2(cx - x, -(cz - z)), head: 0, vx: 0, vz: 0, path: null, req: null, rush: false, wind: 1, spent: false, rest: 0, next: null, state: 'idle', wait: rr(.3, 3.2), hold: 0, scared: 0, follow: null, goal: null, prey: null, torch: true, shock: null, selfReport: 0, lookT: 0, sweep: 0 }); if (a.ghost) a.cd = cd; }
+  function regroup(a, x, z, cx, cz, cd) { Object.assign(a, { x, z, yaw: Math.atan2(cx - x, -(cz - z)), head: 0, vx: 0, vz: 0, path: null, req: null, rush: false, wind: 1, spent: false, rest: 0, next: null, state: 'idle', wait: rr(.3, 3.2), hold: 0, scared: 0, follow: null, goal: null, prey: null, torch: true, shock: null, recall: null, scene: null, lookT: 0, sweep: 0 }); if (a.ghost) a.cd = cd; }
 
   function decide(a, G) {
     if (G.gateOpen && a.ghost) { if (Math.hypot(a.x - 28, a.z - 33) < 2.5) { look(a, 28, 38, 3); a.wait = 3; return; } return go(a, G, 28 + rr(-1.5, 1.5), 32.6, false, 'rest'); }
     if (G.gateOpen) return go(a, G, 28, 39.4, rand() < .75, 'exit');
+    if (a.recall && !a.ghost) { const q = a.recall; a.recall = null; if (W.dist(q.x, q.z, a.x, a.z) < 60) return go(a, G, q.x + rr(-1, 1), q.z + rr(-1, 1), true, 'rest'); }
     const left = G.need - G.placed, held = G.people.reduce((n, p) => n + (p.gone ? 0 : p.carry), 0);
     const have = a.ghost ? a.fake : a.carry; if (have && (have >= G.maxCarry || held >= left || rand() < .4)) return go(a, G, W.PANEL.x - rr(.5, 1.1), W.PANEL.z + rr(-.45, .3), rand() < .3, 'panel');
     if (rand() < .05 + a.social * .1) { const o = G.people.filter(p => p !== a && !p.gone && Math.hypot(p.x - a.x, p.z - a.z) < 14).sort(() => rand() - .5)[0]; if (o) { a.follow = { who: o, t: rr(4, 10) }; return go(a, G, o.x, o.z, false, 'follow'); } }
-    const id = chooseRoom(a, G), pts = POINTS.get(id).slice().sort(() => rand() - .5), n = 1 + (rand() < a.care ? 1 : 0), r = W.ROOMS[id]; a.room = id; const shut = (BOXAT.get(id) || []).filter(b => !G.opened.has(b.id)).sort(() => rand() - .5).slice(0, 1 + (rand() < .8 ? 1 : 0) + (rand() < a.care ? 1 : 0)); a.todo = shut.length ? shut.map(b => [b.sx, b.sz, b]) : pts.slice(0, n); const fl = STAND.get(id); if (fl && rand() < (shut.length ? .3 : .55 + a.care * .4)) a.todo.push(fl[Math.floor(rand() * fl.length)]); // 퓨즈가 아무 데나 있을 수 있으니 방 안을 더 둘러봄
+    const id = chooseRoom(a, G), pts = POINTS.get(id).slice().sort(() => rand() - .5), n = 1 + (rand() < a.care ? 1 : 0), r = W.ROOMS[id]; a.room = id; const shut = (BOXAT.get(id) || []).filter(b => !G.opened.has(b.id)).map(b => [Math.hypot(b.sx - a.x, b.sz - a.z) + rr(0, 3), b]).sort((p, q) => p[0] - q[0]).map(p => p[1]).slice(0, 1 + (rand() < .85 ? 1 : 0) + (rand() < a.care ? 1 : 0) + (rand() < a.care * .6 ? 1 : 0)); a.todo = shut.length ? shut.map(b => [b.sx, b.sz, b]) : pts.slice(0, n); const fl = STAND.get(id); if (fl && rand() < (shut.length ? .3 : .55 + a.care * .4)) a.todo.push(fl[Math.floor(rand() * fl.length)]); // 퓨즈가 아무 데나 있을 수 있으니 방 안을 더 둘러봄
     if (!a.todo.length) a.todo.push([(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2]);
     const p = a.todo.shift(); a.box = p[2] || null; go(a, G, p[0], p[1], rand() < (a.habit ? a.habit.run(.16) : .16), 'search');
   }
@@ -119,7 +119,7 @@ const AI = (() => {
     if (n === 'fuse') { const f = a.goal; if (f && !f.got && Math.hypot(f.x - a.x, f.z - a.z) < 1.9) { a.state = 'pick'; a.wait = rr(.35, .8); look(a, f.x, f.z, 1.5); } else { a.wait = rr(.6, 1.6); a.sweep = rr(.8, 1.6); } return; }
     if (n === 'follow') { const f = a.follow; if (f && f.t > 0 && !f.who.gone) { look(a, f.who.x, f.who.z, 1); a.wait = rr(.3, .8); a.state = 'tail'; } else a.wait = rr(.5, 1.5); return; }
     if (n === 'search' && a.box && !G.opened.has(a.box.id) && Math.hypot(a.box.cx - a.x, a.box.cz - a.z) < 1.5) { a.state = 'open'; a.wait = rr(.35, .85); look(a, a.box.cx, a.box.cz, 1.8); return; }
-    if (n === 'search') { a.wait = rr(.7, 1.6) + a.care * .7; a.sweep = a.wait; a.state = 'search'; return; }
+    if (n === 'search') { if (!a.ghost && !a.dim && a.carry < G.maxCarry && rand() < .1 + a.care * .35) a.dim = rr(1, 1.6); a.wait = rr(.7, 1.6) + a.care * .7; a.sweep = a.wait; a.state = 'search'; return; }
     a.wait = rr(.4, 1.4);
   }
   // ---- 퓨즈 자리 ---- 판마다 새로 고름. 손이 닿는 책상 위나 바닥 아무 데나, 지난 판에 나온 방은 빼고
@@ -135,19 +135,19 @@ const AI = (() => {
   }
   // ---- 숨 ---- 7초쯤 달리면 숨이 차고, 다 쓰면 어느 정도 돌아올 때까지 걷기만 함. 사람, AI, 귀신이 모두 같음
   function breathe(o, want, moving, dt) {
-    const run = !!(want && !o.spent); if (run) { o.wind -= dt / 7; o.rest = .8; if (o.wind <= 0) { o.wind = 0; o.spent = true; } } else if ((o.rest -= dt) <= 0) { o.wind = Math.min(1, o.wind + dt / (moving ? 12 : 8)); if (o.wind > .35) o.spent = false; } return run;
+    const run = !!(want && !o.spent); if (run) { o.wind -= dt / (o.lung || 7); o.rest = .8; if (o.wind <= 0) { o.wind = 0; o.spent = true; } } else if ((o.rest -= dt) <= 0) { o.wind = Math.min(1, o.wind + dt / (moving ? 12 : 8)); if (o.wind > .35) o.spent = false; } return run;
   }
   const inView = (a, x, z, dist, cos) => { const dx = x - a.x, dz = z - a.z, d = Math.hypot(dx, dz); if (d > dist) return false; const h = a.yaw + a.head; return d < 1 || (dx * Math.sin(h) - dz * Math.cos(h)) / d > cos; };
 
   // G: {fuses, people, need, placed, maxCarry, gateOpen, app, on(event, agent, data)}
   function step(a, dt, G) {
-    if (a.gone) return; a.clock += dt; a.wait -= dt; if (a.ghost) { a.cd -= dt; if (a.prey) a.hunt += dt; if (a.selfReport > 0 && (a.selfReport -= dt) <= 0) { const b = G.bodies.find(b => Math.hypot(b.x - a.x, b.z - a.z) < 5); if (b && !G.gateOpen) return G.on('report', a, b); } }
+    if (a.gone) return; a.clock += dt; a.wait -= dt; if (a.ghost) { a.cd -= dt; if (a.prey) a.hunt += dt; }
     if (a.shock && (a.shock.t -= dt) <= 0) { const b = a.shock.b; a.shock = null; if (!G.gateOpen && G.bodies.includes(b)) return G.on('report', a, b); } if (a.follow) a.follow.t -= dt;
     // 몇 분의 1초마다 주위를 살핌
     if ((a.think -= dt) <= 0) {
       a.think = rr(.18, .4);
       if (!a.ghost && !a.shock && !G.gateOpen) for (const b of G.bodies) if (inView(a, b.x, b.z, 8, .1) && !W.hidden(a.x, a.z, b.x, b.z)) { a.shock = { b, t: rr(.7, 1.5) }; a.hold = 2; look(a, b.x, b.z, 2); break; }
-      if (a.ghost && !G.gateOpen && a.cd <= 0 && a.state !== 'strike' && !(a.selfReport > 0)) stalk(a, G);
+      if (a.ghost && !G.gateOpen && a.cd <= 0 && a.state !== 'strike') stalk(a, G);
       const id = W.idAt(a.x, a.z), tr = a.trail[a.trail.length - 1]; if (!tr || tr.id !== id) { a.trail.push({ id, t0: a.clock, t1: a.clock }); if (a.trail.length > 14) a.trail.shift(); } else tr.t1 = a.clock;
       for (const o of G.people) if (o !== a && !o.gone && inView(a, o.x, o.z, 15, .15) && !W.hidden(a.x, a.z, o.x, o.z)) { const q = a.saw.get(o), oid = W.idAt(o.x, o.z); a.saw.set(o, { id: oid, t: a.clock, since: q && a.clock - q.t < 4 ? q.since : a.clock, was: q && q.id !== oid ? { id: q.id, t: q.t } : q && q.was }); if (o.ghost && !a.ghost && !a.odd && Math.hypot(o.x - a.x, o.z - a.z) < 8 && rand() < .006 + a.care * .008) a.odd = o; }
       const hunting = a.prey ||  a.next === 'fuse' || a.state === 'pick' || a.state === 'put';
@@ -158,7 +158,10 @@ const AI = (() => {
       if (G.app && !a.scared && !a.prey && inView(a, G.app.x, G.app.z, 13, .5) && !W.hidden(a.x, a.z, G.app.x, G.app.z)) { a.scared = 1; a.spook = { id: W.idAt(G.app.x, G.app.z), t: a.clock }; a.hold = rr(.5, 1.3); look(a, G.app.x, G.app.z, a.hold + .4); }
       if (G.gateOpen && a.next !== 'exit' && a.state !== 'arrive' && !a.ghost) { a.state = 'idle'; if (a.wait > 1.5) a.wait = rr(.2, 1.5); if (a.path) { a.path = null; a.wait = rr(.1, 1.2); } }
     }
-    if (a.scared === 1 && !(a.hold > 0)) { a.scared = 2; a.calm = rr(5, 9); if (a.fear > .35 && !G.gateOpen && a.state !== 'put') { a.next = null; const far = [...POINTS.keys()].map(k => W.ROOMS[k]).map(r => [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2]).filter(p => { const d = W.dist(p[0], p[1], a.x, a.z); return d > 9 && d < 28; }); const p = far[Math.floor(rand() * far.length)]; if (p) go(a, G, p[0], p[1], true, 'rest'); } }
+    if (a.dim > 0) { a.torch = false; if ((a.dim -= dt) <= 0) { a.dim = 0; a.torch = true; const f = !G.gateOpen && G.fuses.find(f => f.hid && !f.got && f.box !== undefined && !G.opened.has(f.box) && Math.hypot(W.BOXES[f.box].cx - a.x, W.BOXES[f.box].cz - a.z) < 6 && W.fl(f.x) === W.fl(a.x) && (s => !s.solid && !s.win)(W.sight(a.x, a.z, W.BOXES[f.box].sx, W.BOXES[f.box].sz))); if (f && a.state !== 'pick' && a.state !== 'put') { const b = W.BOXES[f.box]; a.box = b; a.todo = a.todo || []; go(a, G, b.sx, b.sz, false, 'search'); } } }
+    // 의심하는 사람과 단둘이 되면 자리를 피함
+    if (a.odd && !a.ghost && !a.scared && !G.gateOpen && a.clock - (a.shy || -99) > 12 && a.state !== 'put' && a.state !== 'pick') { const o = a.odd, d = Math.hypot(o.x - a.x, o.z - a.z); if (!o.gone && d < 5.5 && a.saw.get(o) && a.clock - a.saw.get(o).t < 1.5 && !G.people.some(c => c !== a && c !== o && !c.gone && Math.hypot(c.x - a.x, c.z - a.z) < 9)) { a.shy = a.clock; const pal = G.people.filter(c => c !== a && c !== o && !c.gone && W.fl(c.x) === W.fl(a.x)).sort((p, q) => Math.hypot(p.x - a.x, p.z - a.z) - Math.hypot(q.x - a.x, q.z - a.z))[0]; if (pal) go(a, G, pal.x, pal.z, true, 'rest'); } }
+    if (a.scared === 1 && !(a.hold > 0)) { a.scared = 2; a.calm = rr(5, 9); if (a.fear > .35 && !G.gateOpen && a.state !== 'put') { a.next = null; const far = [...POINTS.keys()].map(k => W.ROOMS[k]).map(r => [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2]).filter(p => { const d = W.dist(p[0], p[1], a.x, a.z); return d > 9 && d < 28; }), g = a.recall, away = g ? far.filter(p => W.dist(p[0], p[1], g.x, g.z) > 11) : far, l = away.length ? away : far, p = l[Math.floor(rand() * l.length)]; if (p) go(a, G, p[0], p[1], true, 'rest'); } }
     if (a.scared === 2 && (a.calm -= dt) < 0) a.scared = 0;
     let mvx = 0, mvz = 0, face = null; a.run = breathe(a, a.rush && a.state === 'walk' && !!a.path && !(a.hold > 0), a.amp > .3, dt);
     if (a.hold > 0) a.hold -= dt;
@@ -193,6 +196,6 @@ const AI = (() => {
     const [x, z] = W.move(a.x, a.z, (a.vx + px) * dt, (a.vz + pz) * dt, R, G.gateOpen), mv = Math.hypot(W.rx(x) - W.rx(a.x), z - a.z); a.x = x; a.z = z;
     a.stride += mv * (a.run ? .775 : .975); a.amp += (Math.min(1, mv / dt / 2) - a.amp) * (1 - Math.exp(-dt * 9)); const ft = Math.floor(a.stride + .25); if (ft !== a.foot) { a.foot = ft; if (a.amp > .25) G.on('step', a); }
   }
-  return { Planner, pickFuses, breathe, create, step, regroup, inView, path, clearLine, free, S, GW, GH };
+  return { go, Planner, pickFuses, breathe, create, step, regroup, inView, path, clearLine, free, S, GW, GH };
 })();
 if (typeof module !== 'undefined') module.exports = AI;

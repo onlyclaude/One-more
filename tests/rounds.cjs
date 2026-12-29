@@ -9,3 +9,5 @@ for (let g = 0; g < N; g++) {
 }
 console.log('사람 수별 [사람 승, 귀신 승, 평균 초]', Object.entries(By).map(([k, v]) => `${k}: ${v[0]}/${v[1]}/${(v[2] / (v[0] + v[1])).toFixed(0)}`).join('  '));
 console.log(N, '판', JSON.stringify(R), '평균', (T / N).toFixed(0) + '초', '회의', meets, '되돌림', tp, '한 칸 평균', ((performance.now() - t0) / steps).toFixed(3) + 'ms', '최대', worst.toFixed(1) + 'ms');
+// 귀신은 제가 죽인 사람을 신고하지 않음
+{ const report = Host.Room.prototype.report; let bad = 0; Host.Room.prototype.report = function (by, b) { if (by.ghost) bad++; return report.call(this, by, b); }; for (let g = 0; g < 12; g++) { const r = new Host.Room({ code: '1' }); let id; const b = new Bot(s => r.receive(id, s), 'x'); b.id = id = r.join(s => b.recv(s), { n: 'x' }); r.receive(id, '{"t":"start"}'); let k = 0; while (!b.end && k++ < 40000) { b.step(Host.STEP); r.step(); } } assert.equal(bad, 0); console.log('AI 귀신은 신고하지 않음'); }

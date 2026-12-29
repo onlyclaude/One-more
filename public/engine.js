@@ -27,7 +27,7 @@ precision highp float;precision highp sampler2DArray;precision highp sampler2DSh
 /*KIND*/
 in vec3 vP,vN;in vec2 vT;flat in float vL;in vec3 vC,vM,vQ;out vec4 o;uniform int uCut;
 uniform sampler2DArray uTex;uniform sampler2D uAO;uniform sampler2DShadow uMoonS,uTorS;
-uniform mat4 uMoonM,uTorM;uniform vec3 uEye,uMoonD,uTorP,uTorD;uniform float uTor,uTorSh,uFlick,uPower,uGlow,uFade;uniform vec3 uTint;uniform vec4 uLP[4];uniform vec3 uLC[4];uniform vec4 uLB[4];uniform vec2 uSize;uniform vec4 uYard;uniform int uSN;uniform vec3 uSP[4];uniform vec3 uSD[4];uniform vec4 uSB[4];uniform vec4 uSC[4];
+uniform mat4 uMoonM,uTorM;uniform vec3 uEye,uMoonD,uTorP,uTorD;uniform float uTor,uTorSh,uFlick,uPower,uGlow,uFade,uRed;uniform vec3 uTint;uniform vec4 uLP[4];uniform vec3 uLC[4];uniform vec4 uLB[4];uniform vec2 uSize;uniform vec4 uYard;uniform int uSN;uniform vec3 uSP[4];uniform vec3 uSD[4];uniform vec4 uSB[4];uniform vec4 uSC[4];
 ${POST}
 void main(){
 #ifndef WORLD
@@ -67,6 +67,8 @@ void main(){
  // 비상등처럼 작은 빛
  for(int i=0;i<4;i++){vec4 b=uLB[i];vec2 p=lp-n.xz*.02;if(p.x<b.x||p.y<b.y||p.x>b.z||p.y>b.w)continue;vec3 d=uLP[i].xyz-vP;float r=length(d);float f=clamp(1.-r/uLP[i].w,0.,1.);if(f<=0.)continue;d/=r;
   vec3 c=uLC[i]*f*f*1.1/(.35+r*.5);L+=c*(max(dot(n,d),0.)*.85+.1);spec+=c*pow(max(dot(n,normalize(d+V)),0.),shin*.6)*gl*2.;}
+ // 귀신의 눈: 불 없이도 가까운 곳이 붉게 보임
+ if(uRed>0.)L+=vec3(.15,.034,.026)*uRed*(.3+.7*max(dot(n,V),0.))*(4./(4.+dist*dist*.05));
  float fr=pow(1.-max(dot(n,V),0.),4.);
  vec3 c=base*L*ao+spec*(.35+lum)*mix(.4,1.,ao)+fr*gl*vec3(.0025,.0045,.007)*ao*dk;
  c+=uTint*(fr*.09+.010)*uGlow;
@@ -189,7 +191,7 @@ precision mediump float;in float a;out vec4 o;void main(){vec2 q=gl_PointCoord*2
     const setup = (pr, U) => { gl.useProgram(pr); [[gl.TEXTURE_2D_ARRAY, tex, 'uTex'], [gl.TEXTURE_2D, aoTex, 'uAO'], [gl.TEXTURE_2D, moon.t, 'uMoonS'], [gl.TEXTURE_2D, torch.t, 'uTorS']].forEach(([k, t, n], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(k, t); gl.uniform1i(U[n], i); });
     gl.uniformMatrix4fv(U.uVP, false, vp); gl.uniformMatrix4fv(U.uModel, false, ID); gl.uniformMatrix4fv(U.uMoonM, false, moonM); gl.uniformMatrix4fv(U.uTorM, false, tM);
     gl.uniform3fv(U.uEye, s.eye); gl.uniform3fv(U.uMoonD, MD); gl.uniform3fv(U.uTorP, s.torchP); gl.uniform3fv(U.uTorD, s.torchD); gl.uniform1f(U.uTor, s.torch); gl.uniform1f(U.uTorSh, tsh ? 1 : 0); gl.uniform1f(U.uFlick, s.flick); gl.uniform1f(U.uPower, s.power); gl.uniform1f(U.uGlow, 0); gl.uniform1f(U.uFade, 1); gl.uniform3fv(U.uTint, ONE);
-    gl.uniform2f(U.uSize, world.W, world.H); gl.uniform4fv(U.uYard, yard); gl.uniform2f(U.uRes, w, h); gl.uniform1f(U.uTime, s.time % 100); gl.uniform1f(U.uBright, s.bright);
+    gl.uniform2f(U.uSize, world.W, world.H); gl.uniform4fv(U.uYard, yard); gl.uniform2f(U.uRes, w, h); gl.uniform1f(U.uTime, s.time % 100); gl.uniform1f(U.uBright, s.bright); gl.uniform1f(U.uRed, s.red || 0);
     gl.uniform4fv(U.uLP, P); gl.uniform3fv(U.uLC, C); gl.uniform4fv(U.uLB, B);
     gl.uniform1i(U.uSN, sp.length); if (sp.length) { gl.uniform3fv(U.uSP, flat('p')); gl.uniform3fv(U.uSD, flat('d')); gl.uniform4fv(U.uSB, flat('b')); gl.uniform4fv(U.uSC, flat('e')); } };
     setup(prog2, U2);

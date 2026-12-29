@@ -1,0 +1,119 @@
+// chase.js — 추격 모드의 규칙과 AI. 한 사람이 귀신이 되어 쫓고, 나머지는 퓨즈를 모아 달아남.
+// host.js(서버 또는 이 기기 안)가 부름. 화면 코드는 R의 숫자만 같이 씀
+const Chase = (() => {
+  const W = typeof World !== 'undefined' ? World : require('./world.js'), A = typeof AI !== 'undefined' ? AI : require('./ai.js');
+  // 학생이 적을수록 귀신이 느리고 오래 버틸 수 있음. walk는 학생 1명부터, lock은 2명부터의 값
+  // reach 닿는 거리, walk 귀신 걸음, carry 사람을 든 걸음, lock 가둔 뒤 버티는 시간(첫 번째, 두 번째), bleed 쓰러진 채 버티는 시간
+  const R = { reach: 1.95, walk: [2.6, 2.7, 2.9, 3.2, 3.5, 3.6], carry: 3, dazed: 1.2, burst: 5.3, coolHit: 2.8, coolMiss: 1.4, lock: [[120, 90], [100, 70], [80, 50], [65, 40]], bleed: 80, heal: 5, raise: 3, free: 1.6, sprint: 2.4, lung: 10, stare: .8, blind: 2.6, immune: 15 };
+  const rand = Math.random, rr = (a, b) => a + (b - a) * rand(), real = (a, b) => Math.hypot(W.rx(a.x) - W.rx(b.x), a.z - b.z, W.height(a.x, a.z) - W.height(b.x, b.z)), LOCKERS = W.BOXES.filter(b => b.k === 0);
+  const same = (a, b) => W.fl(a.x) === W.fl(b.x), clear = (a, b) => same(a, b) && !W.hidden(a.x, a.z, b.x, b.z), front = b => ({ x: b.sx, z: b.sz }), viewOf = a => a.human && a.player ? a.player.view ?? a.yaw : a.yaw + a.head, facing = (a, b) => { const y = viewOf(a), dx = W.rx(b.x) - W.rx(a.x), dz = b.z - a.z, d = Math.hypot(dx, dz) || .01; return (dx * Math.sin(y) - dz * Math.cos(y)) / d; };
+
+  class Game {
+    constructor(room, ghost) {
+      this.r = room; this.g = ghost; this.dirty = true; this.busy = new Map(); const n = room.people.length - 1; this.walk = R.walk[Math.min(n, 6) - 1]; this.lockT = R.lock[Math.max(0, Math.min(n - 2, 3))];
+      for (const a of room.people) Object.assign(a, { hp: 2, st: '', locks: 0, left: 0, box2: -1, work: null, burst: 0, lung: R.lung, fled: null, tick2: rand(), flee: 0, aid: null, cd: 1e9, told: '' });
+      Object.assign(ghost, { held: null, cool: 5, blind: 0, immune: 0, stare: 0, swing: 0, torch: false, last: null, lastT: 0 });
+      const none = { get: () => [] }; this.G = Object.create(room.G, { people: { get: () => this.crew.filter(a => !a.gone && a.st === '') }, bodies: none, app: { get: () => null } }); this.Gf = Object.create(this.G, { fuses: none }); this.Gg = Object.create(room.G, { people: none, fuses: none, bodies: none, app: { get: () => null } });
+    }
+    get crew() { return this.r.people.filter(a => a !== this.g); }
+    acting(a) { return this.r.scenes.some(s => s.by === a || s.who === a); }
+    // 자리를 옮긴 사람의 화면에도 알려 줌
+    put(a, x, z) { a.x = x; a.z = z; a.vx = a.vz = 0; a.path = null; a.req = null; a.state = 'idle'; a.next = null; a.wait = .4; const p = a.player; if (p && p.send) { p.q++; p.slack = .6; this.r.say(p, { t: 'tp', x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, q: p.q }); } }
+
+    // ---- 사람이 한 일 ----
+    act(p, a, m) {
+      if (this.acting(a)) return true; const b = Number.isInteger(m.i) ? W.BOXES[m.i] : null;
+      if (a === this.g) { if (a.blind > 0) return true; if (m.k === 'hit') this.swing(a); else if (m.k === 'lift') this.lift(a); else if (m.k === 'lock' && b) this.lock(a, b); else if (m.k === 'seek' && b) this.seek(a, b); return true; }
+      if (m.k === 'out') { if (a.st === 'hide') this.leave(a); return true; } if (a.st !== '') return true;
+      if (m.k === 'hide') { if (b) this.hide(a, b); return true; } if (m.k === 'aid') { const who = Number.isInteger(m.w) ? p.order[m.w] : null; if (who) this.help(a, who); return true; } if (m.k === 'rep') return true;
+      a.work = null; if (m.k === 'open' && b && this.busy.has(b.id)) { this.r.say(p, { t: 'cl', i: b.id, in: 1 }); return true; } return false; // 줍기, 열기, 끼우기는 원래 규칙대로
+    }
+    swing(g) {
+      if (g.cool > 0 || g.held || g.blind > 0) return; g.swing = .45; const l = this.crew.filter(a => !a.gone && a.st === '' && real(a, g) < R.reach && facing(g, a) > .35 && !W.sight(g.x, g.z, a.x, a.z).solid).sort((a, b) => real(a, g) - real(b, g)), s = l[0]; g.cool = s ? R.coolHit : R.coolMiss; if (s) this.hurt(s);
+    }
+    hurt(s) { s.work = null; s.hp--; this.dirty = true; if (s.hp > 0) { s.burst = R.sprint; s.wind = 1; s.spent = false; return; } this.fall(s); }
+    fall(s) { s.hp = 0; s.st = 'down'; s.left = R.bleed; s.put = 0; s.path = null; s.req = null; s.state = 'idle'; const n = s.carry; s.carry = 0; this.r.spill(n, s.x, s.z, s.yaw); this.dirty = true; }
+    lift(g) {
+      if (g.held || g.cool > 1.6) return; const s = this.crew.filter(a => a.st === 'down' && real(a, g) < 2.2).sort((a, b) => real(a, g) - real(b, g))[0]; if (!s) return; this.take(g, s);
+    }
+    // 두 번 갇혔던 사람은 그 자리에서 끝남
+    take(g, s) { s.work = null; for (const a of this.crew) if (a.work && a.work.who === s) a.work = null; if (s.locks >= 2) { s.st = ''; this.r.kill(g, s); this.lose(); } else { s.st = 'carry'; s.hp = 0; g.held = s; } this.dirty = true; }
+    lock(g, b) { const s = g.held; if (!s || b.k !== 0 || this.busy.has(b.id) || real(g, front(b)) > 1.9) return; g.held = null; g.cool = Math.max(g.cool, 1.3); s.st = 'lock'; s.box2 = b.id; s.left = this.lockT[Math.min(s.locks, 1)]; s.locks++; this.busy.set(b.id, s); this.put(s, b.sx, b.sz); this.r.shut(b.id); this.dirty = true; }
+    seek(g, b) { if (g.cool > 0 || g.held || b.k !== 0 || real(g, front(b)) > 1.9) return; g.cool = .9; g.swing = .3; const s = this.busy.get(b.id); if (!s || s.st !== 'hide') return; this.busy.delete(b.id); this.r.open(b.id); this.put(s, b.sx, b.sz); this.r.spill(s.carry, s.x, s.z, 0); s.carry = 0; this.take(g, s); }
+    hide(a, b) { if (b.k !== 0 || !this.r.opened.has(b.id) || this.busy.has(b.id) || real(a, front(b)) > 1.9 || this.r.fuses.some(f => f.box === b.id && !f.got)) return; a.st = 'hide'; a.box2 = b.id; a.work = null; this.busy.set(b.id, a); this.put(a, b.sx, b.sz); this.r.shut(b.id); this.dirty = true; }
+    leave(a) { const b = W.BOXES[a.box2]; this.busy.delete(b.id); a.st = ''; a.box2 = -1; this.r.open(b.id); this.put(a, b.sx, b.sz); this.dirty = true; }
+    help(a, s) { if (a.st !== '' || s === a || s === this.g || s.gone) return; const d = s.st === 'lock' ? real(a, front(W.BOXES[s.box2])) : real(a, s), need = s.st === 'lock' ? R.free : s.st === 'down' ? R.raise : s.st === '' && s.hp === 1 ? R.heal : 0; if (!need || d > 2) return; a.work = { who: s, st: s.st, t: 0, need, x: a.x, z: a.z }; a.path = null; a.req = null; }
+    done(a, s) { this.dirty = true; if (s.st === 'lock') { const b = W.BOXES[s.box2]; this.busy.delete(b.id); s.box2 = -1; s.st = ''; s.hp = 1; s.burst = R.sprint; s.wind = 1; s.spent = false; this.r.open(b.id); this.put(s, b.sx, b.sz); } else if (s.st === 'down') { s.st = ''; s.hp = 1; this.put(s, s.x, s.z); } else s.hp = 2; }
+    die(s) { s.st = ''; s.dead = s.gone = true; this.r.known.add(s); this.dirty = true; if (s.carry) { this.r.spill(s.carry, s.x, s.z, 0); s.carry = 0; } for (const p of this.r.list) if (p.me) this.r.say(p, { t: 'cd', v: p.idx.get(s) }); if (s.player) this.r.say(s.player, { t: 'dead' }); this.lose(); this.r.judge(); }
+    // 한 사람이 줄면 필요한 퓨즈도 하나 줄어듦
+    lose() { const r = this.r; if (r.gate) return; r.need = Math.max(2, r.need - 1); r.all({ t: 'nd', n: r.need }); r.unlockGate(); }
+
+    // ---- 1초에 20번 ----
+    step(dt) {
+      const r = this.r, g = this.g; g.torch = false; g.cd = 1e9; g.cool = Math.max(0, g.cool - dt); g.blind = Math.max(0, g.blind - dt); g.immune = Math.max(0, g.immune - dt); g.swing = Math.max(0, g.swing - dt); if (g.held && (g.held.gone || g.held.st !== 'carry')) g.held = null;
+      // 손전등으로 얼굴을 비추면 눈이 부심. 들고 있던 사람은 떨어뜨림
+      const lit = g.immune <= 0 && g.blind <= 0 && !this.acting(g) && this.crew.some(a => !a.gone && a.st === '' && a.torch && real(a, g) < 8 && facing(a, g) > .982 && facing(g, a) > .45 && clear(a, g)); g.stare = lit ? g.stare + dt : Math.max(0, g.stare - dt * 2);
+      if (g.stare > R.stare) { g.stare = 0; g.blind = R.blind; g.immune = R.immune; const s = g.held; if (s) { g.held = null; s.st = 'down'; s.left = R.bleed; this.put(s, g.x, g.z); this.dirty = true; } }
+      if (g.held) { g.held.x = g.x; g.held.z = g.z; g.held.yaw = g.yaw; }
+      for (const a of this.crew) {
+        if (a.gone) continue; a.burst = Math.max(0, a.burst - dt); a.cd = 1e9; const w = a.work;
+        if (w) { const s = w.who; if (a.st !== '' || s.gone || s.st !== w.st || (w.st === '' && s.hp !== 1) || Math.hypot(a.x - w.x, a.z - w.z) > .7 || (w.st !== 'lock' && real(a, s) > 2.2)) a.work = null; else { if (!s.human && s.st === '') s.hold = .3; if ((w.t += dt) >= w.need) { a.work = null; a.aid = null; this.done(a, s); } } }
+        if (a.st === 'lock' || a.st === 'down') { if (!this.crew.some(o => o.work && o.work.who === a)) a.left -= dt; if (a.left <= 0) { this.die(a); if (r.phase !== 'play') return; } }
+      }
+      for (const a of this.crew) if (!a.human && a.st === 'hide') { a.out = (a.out ?? 5) - dt; const d = real(a, g); if (a.out < 0 && (d > 9 || !same(a, g) || a.out < -12)) { this.leave(a); a.flee = 0; a.tick4 = 6; } }
+      for (const a of r.people) if (!a.human && !a.gone && a.st === '' && !this.acting(a)) { const was = a.gone; a === g ? this.hunt(a, dt) : this.crewAI(a, dt); if (a.gone && !was) { this.dirty = true; r.judge(); } if (r.phase !== 'play') return; }
+      if (this.dirty || (r.n % 100 === 0)) { this.dirty = false; this.tell(); }
+    }
+    // 모두의 상태. 숨은 사람은 귀신에게 알려 주지 않음
+    row(p, a) { const ok = a.hp === 1 ? 1 : 0, c = a.dead ? 6 : a.gone ? 7 : a.st === 'lock' ? 4 : a.st === 'carry' ? 3 : a.st === 'down' ? 2 : a.st === 'hide' && p.me !== this.g ? 5 : ok; return [p.idx.get(a), c, a.locks, c === 2 || c === 4 ? Math.ceil(a.left) : 0, c === 4 || (c === 5 && p.me === a) ? a.box2 : -1]; }
+    tell(only) { for (const p of only ? [only] : this.r.list) if (p.me && p.send) this.r.say(p, { t: 'st', l: this.crew.map(a => this.row(p, a)) }); }
+    // 화면에 필요한 숫자: 학생은 [귀신이 가까운 정도, 하던 일 %, 전력 질주], 귀신은 [눈부심, 숨 고르기, 든 사람]
+    view(p) { const a = p.me, g = this.g; if (a === g) return [Math.ceil(g.blind * 10) / 10, Math.ceil(g.cool * 10) / 10, g.held ? p.idx.get(g.held) : 0]; const d = a.gone ? 99 : real(a, g); return [d < 7 ? 3 : d < 12 ? 2 : d < 18 ? 1 : 0, a.work ? Math.round(a.work.t / a.work.need * 100) : 0, a.burst > 0 ? 1 : 0]; }
+    over() { return this.crew.every(a => a.gone) || !this.r.list.some(p => p.send && p.me && !p.me.gone); }
+
+    // ---- AI 학생 ---- 평소에는 퓨즈를 찾고, 귀신이 오면 달아나고, 조용하면 갇힌 사람을 구함
+    crewAI(a, dt) {
+      const g = this.g, d = real(a, g), off = g.blind > 0 || this.acting(g) || g.cool > 1.8, near = same(a, g) && d < 5, sees = d < 13 && clear(a, g), danger = !off && (sees || near) || (g.held && d < 6); a.tick2 -= dt; a.torch = true; a.pace = Math.max(a.pace, 2.3);
+      if (this.r.gate && W.dist(a.x, a.z, 28, 38) < 17) { a.work = null; a.aid = null; if (a.next !== 'exit') A.go(a, this.Gf, 28, 39.4, true, 'exit'); a.hold = 0; a.rush = true; return A.step(a, dt, this.Gf); }
+      if (danger) { a.work = null; a.aid = null; a.tick3 = (a.tick3 ?? rr(0, 1)) - dt;
+        // 숨이 차면 가끔 돌아서서 불을 비춤
+        if (a.dare > 0) { a.dare -= dt; a.yaw = Math.atan2(W.rx(g.x) - W.rx(a.x), -(g.z - a.z)); a.head = 0; if (a.dare > 0 && d > 2.6 && g.blind <= 0) return; a.dare = 0; }
+        if (a.tick3 < 0) { a.tick3 = 1; if (d > 3.4 && d < 7.5 && g.immune <= 0 && clear(a, g) && rand() < (a.spent ? .5 : .1)) a.dare = 1.3; }
+        const f = a.fled; if (a.flee <= 0 || (a.state !== 'walk' && a.state !== 'plan') || (a.tick2 < 0 && (!f || W.dist(g.x, g.z, f.x, f.z) < 9 || W.dist(a.x, a.z, f.x, f.z) < 4))) { a.tick2 = rr(.8, 1.3); this.run(a); } a.flee = 3; } else { a.dare = 0; a.flee -= dt;
+        // 귀신이 안 보이는 틈에 가까운 빈 사물함에 숨기도 함
+        if (a.flee > 0 && !sees && d > 4 && (a.tick4 = (a.tick4 ?? 0) - dt) < 0) { a.tick4 = .6; const b = LOCKERS.find(b => this.r.opened.has(b.id) && !this.busy.has(b.id) && same(a, front(b)) && real(a, front(b)) < 1.8 && !W.sight(a.x, a.z, b.sx, b.sz).solid); if (b && rand() < .5) { this.hide(a, b); a.out = rr(7, 13); return; } } }
+      if (a.flee > 0) { a.hold = 0; a.scared = 0; if (a.burst > 0) a.wind = 1; return A.step(a, dt, this.Gf); }
+      if (a.work) { a.torch = true; return; } if (a.aid && !this.wants(a, a.aid)) a.aid = null; if (!a.aid && a.tick2 < 0 && a.state !== 'pick' && a.state !== 'put') { a.tick2 = rr(.5, 1); a.aid = this.needy(a); a.asked = 0; }
+      if (a.aid) { const s = a.aid, at = s.st === 'lock' ? front(W.BOXES[s.box2]) : s; if (real(a, at) < (s.st === 'lock' ? .95 : 1.3) && same(a, at)) { this.help(a, s); return; } if ((a.asked -= dt) <= 0 || (a.state !== 'walk' && a.state !== 'plan')) { a.asked = 2.5; A.go(a, this.Gf, at.x, at.z, s.st !== '', 'rest'); } a.hold = 0; return A.step(a, dt, this.Gf); }
+      A.step(a, dt, this.G);
+    }
+    wants(a, s) { return !s.gone && s !== a && (s.st === 'lock' || s.st === 'down' || (s.st === '' && s.hp === 1)); }
+    needy(a) {
+      let best = null, bs = 1e9; for (const s of this.crew) { if (!this.wants(a, s)) continue; const at = s.st === 'lock' ? front(W.BOXES[s.box2]) : s, d = W.dist(a.x, a.z, at.x, at.z); if (s.st === '' && (d > 9 || rand() < .5)) continue; if (real(this.g, at) < 9 && !(s.left < 14 && s.st !== '')) continue; if (this.crew.some(o => o !== a && (o.aid === s || (o.work && o.work.who === s)))) continue;
+        if (s.st !== '' && this.crew.some(o => o !== a && !o.human && !o.gone && o.st === '' && o.flee <= 0 && !o.aid && W.dist(o.x, o.z, at.x, at.z) < d - 3)) continue; const c = d + (s.st === '' ? 12 : 0); if (c < bs) { bs = c; best = s; } } return best;
+    }
+    run(a) { // 귀신에게서 멀고 내게는 가까운 곳으로
+      const g = this.g; if (this.r.gate && W.dist(a.x, a.z, 28, 38) < W.dist(g.x, g.z, 28, 38) - 2) return A.go(a, this.Gf, 28, 39.4, true, 'exit'); let best = null, bs = -1e9; const gx = W.rx(g.x) - W.rx(a.x), gz = g.z - a.z, gd = Math.hypot(gx, gz) || .1;
+      for (let i = 0; i < 16; i++) { const b = W.BOXES[Math.floor(rand() * W.BOXES.length)], da = W.dist(a.x, a.z, b.sx, b.sz), dx = W.rx(b.sx) - W.rx(a.x), dz = b.sz - a.z, c = (dx * gx + dz * gz) / (Math.hypot(dx, dz) * gd || 1); if (da < 7) continue; const s = Math.min(34, W.dist(g.x, g.z, b.sx, b.sz)) - da * .55 - (c > .3 ? 16 * c : 0) + rand() * 3; if (s > bs) { bs = s; best = b; } } if (best) { a.fled = { x: best.sx, z: best.sz }; A.go(a, this.Gf, best.sx, best.sz, true, 'flee'); }
+    }
+
+    // ---- AI 귀신 ---- 보이는 사람을 쫓고, 놓치면 마지막으로 본 곳과 발소리가 난 곳을 뒤짐
+    hunt(g, dt) {
+      const G = this.Gg, go = (x, z, every) => { if (g.tick2 < 0 || (g.state !== 'walk' && g.state !== 'plan')) { g.tick2 = every; g.chaseGo = true; A.go(g, G, x, z, false, 'flee'); } }; g.tick2 -= dt; g.pace = g.blind > 0 ? R.dazed : g.held ? R.carry : this.walk; if (g.cool > 1.2 || g.blind > 0) g.pace = R.dazed; if (this.r.gate && g.z > 37) g.z = 37;
+      const move = () => { g.hold = 0; A.step(g, dt, G); }; if (this.r.gate && (g.camp ??= rand()) < .5) { if (g.state === 'idle' && g.wait < .2) { const b = W.BOXES[Math.floor(rand() * W.BOXES.length)]; if (W.fl(b.cx) === 0) A.go(g, G, b.sx, b.sz, false, 'rest'); else g.wait = .1; } } // 문이 열려도 늘 문 앞만 지키지는 않음
+      if (g.held) { const b = LOCKERS.filter(b => !this.busy.has(b.id)).sort((a, b) => W.dist(g.x, g.z, a.sx, a.sz) - W.dist(g.x, g.z, b.sx, b.sz))[0]; if (!b) return move(); if (real(g, front(b)) < 1) return this.lock(g, b); go(b.sx, b.sz, 3); return move(); }
+      const seen = this.crew.filter(a => !a.gone && a.st === '' && real(a, g) < 18 && (facing(g, a) > .15 || real(a, g) < 4) && clear(g, a)).sort((a, b) => real(a, g) - real(b, g)), down = this.crew.filter(a => a.st === 'down').sort((a, b) => real(a, g) - real(b, g))[0], s = seen[0];
+      if (down && (!s || real(down, g) < real(s, g) + 3 || real(down, g) < 3)) { if (real(down, g) < 1.7) return this.lift(g); go(down.x, down.z, 1.5); return move(); }
+      if (s) { g.last = { x: s.x, z: s.z, who: s }; g.lastT = this.r.t; const d = real(s, g); if (d < 1.6 && g.cool <= 0) { g.yaw = Math.atan2(W.rx(s.x) - W.rx(g.x), -(s.z - g.z)); g.head = 0; return this.swing(g); } if (g.cool > 1.2) return move(); go(s.x, s.z, d < 5 ? .35 : .7); return move(); }
+      const loud = this.crew.filter(a => !a.gone && a.st === '' && a.run && real(a, g) < 15).sort((a, b) => real(a, g) - real(b, g))[0]; if (loud) { g.last = { x: loud.x, z: loud.z, who: loud }; g.lastT = this.r.t - 1; }
+      // 쫓던 사람이 사물함에 숨는 것을 봤을 법하면 열어 봄
+      const l = g.last; if (l && l.who.st === 'hide' && this.r.t - g.lastT < 5 && real(g, l) < 9) { const b = W.BOXES[l.who.box2]; if (!l.dice) l.dice = rand() < .55 ? 1 : 2; if (l.dice === 1) { if (real(g, front(b)) < 1.2) return this.seek(g, b); go(b.sx, b.sz, 1.5); return move(); } }
+      if (l) { if (real(g, l) < 1.6 || this.r.t - g.lastT > 9) { g.last = null; g.path = null; g.state = 'idle'; g.wait = .4; } else { go(l.x, l.z, 1.2); return move(); } }
+      // 가둔 사람 곁을 가끔 지나감
+      if (g.state === 'idle' && g.wait < .1 && rand() < .02) { const t = this.crew.find(a => a.st === 'lock'); if (t && rand() < .4) { const b = W.BOXES[t.box2]; A.go(g, G, b.sx, b.sz, false, 'rest'); } }
+      move();
+    }
+  }
+  return { Game, R, LOCKERS };
+})();
+if (typeof module !== 'undefined') module.exports = Chase;

@@ -23,10 +23,11 @@ const Meet = (() => {
     for (const a of people) if (a.saw && !a.human) {
       const b = { a, sus: new Map(others(a).map(o => [o, rr(0, .5)])), queue: [], said: 0, asked: new Set(), told: new Map(), place: place(a) }; brains.set(a, b);
       if (a.ghost) { ghostPlan(b); continue; }
-      for (const o of others(a)) { const s = a.saw.get(o), ago = s ? a.clock - s.t : 99; let v = 0;
+      for (const o of others(a)) { const s = a.saw.get(o), ago = s ? a.clock - s.t : 99; let v = (a.mind && a.mind.get(o) || 0) * .6; const last = a.saw.get(victim); // 지난 회의의 의심을 기억하고, 쓰러진 사람 곁에 마지막으로 있던 사람을 의심함
+        if (s && last && s.id === last.id && Math.abs(s.t - last.t) < 4 && a.clock - last.t < 60) v += 1.4;
         if (s) { if (s.id === room && ago < 30) v += 2.1; else if (near(s.id, room) && ago < 18) v += .8; if (s.was && s.was.id === room && a.clock - s.was.t < 30) v += 1.5; if (a.clock - s.since > 9 && ago < 6) v -= 2.4; }
         if (a.odd === o) v += 2.6; if (o === by) v -= .6; b.sus.set(o, b.sus.get(o) + v); }
-      const w = people.find(o => o.id === a.witness && a.witness !== null); if (w) b.sus.set(w, 12);
+      a.mind ||= new Map(); const w = people.find(o => o.id === a.witness && a.witness !== null); if (w) b.sus.set(w, 12);
       // 첫 마디
       const top = best(b), who = top[0], v = top[1], s = who && a.saw.get(who), H = a.habit, first = H ? H.say(a === by ? rr(1.2, 3) : rr(2.5, 13)) : a === by ? rr(1.2, 3) : rr(2.5, 13);
       if (w) { later(b, first * .5, () => say(a, 'accuse', { who: w })); later(b, first * .5 + rr(2, 4), () => say(a, 'saw', { who: w, room })); }
@@ -47,14 +48,13 @@ const Meet = (() => {
     function ghostPlan(b) { // 귀신: 사건이 난 방에 있었으면 다른 곳을 대고, 가끔 남을 몰아감
       const a = b.a, tr = a.trail.filter(t => a.clock - t.t1 < 60).map(t => t.id), safe = tr.filter(i => i !== room && !near(i, room)); if (near(b.place, room)) { b.place = safe.length ? safe[safe.length - 1] : pick(W.ROOMS.filter(r => !['hall', 'void', 'stairs'].includes(r.kind) && !near(r.id, room))).id; b.lied = true; }
       const H = a.habit, first = H ? H.say(a === by ? rr(1.2, 3) : rr(3, 14)) : a === by ? rr(1.2, 3) : rr(3, 14), seen = others(a).filter(o => { const s = a.saw.get(o); return s && a.clock - s.t < 40; });
-      if (a === by && seen.length && rand() < .5) { const o = pick(seen); later(b, first, () => say(a, 'saw', { who: o, room })); later(b, first + rr(4, 8), () => say(a, 'accuse', { who: o })); }
-      else if (rand() < .3 && seen.length) { const o = pick(seen); later(b, first, () => say(a, 'saw', { who: o, room: rand() < .5 ? room : a.saw.get(o).id })); } else later(b, first, () => say(a, rand() < .8 ? 'me' : 'idk', { room: b.place }));
+      const by2 = seen.filter(o => near(a.saw.get(o).id, room)), fall = by2.length ? by2 : seen; if (rand() < .4 && fall.length) { const o = pick(fall); later(b, first, () => say(a, 'saw', { who: o, room: rand() < (by2.length ? .75 : .3) ? room : a.saw.get(o).id })); } else later(b, first, () => say(a, rand() < .8 ? 'me' : 'idk', { room: b.place }));
       later(b, rr(14, 30), () => { const h = others(a).map(o => [o, M.heat.get(o)]).sort((x, y) => y[1] - x[1])[0]; if (h && h[1] > .8 && rand() < .6) say(a, 'accuse', { who: h[0] }); else say(a, pick(['skip', 'ask', 'idk']), { who: pick(others(a)) }); });
       later(b, H ? H.vote(rr(26, 46)) : rr(26, 46), () => cast(b));
     }
     function cast(b) {
-      const a = b.a; if (a.ghost) { const l = others(a).map(o => [o, M.heat.get(o) + rr(0, .7)]).sort((x, y) => y[1] - x[1]); return vote(a, l[0][1] > 1.4 ? l[0][0] : null); }
-      const [w, v] = best(b); vote(a, v > 2 + rr(-.4, .5) ? w : null);
+      const a = b.a; if (a.ghost) { const l = others(a).map(o => [o, M.heat.get(o) + rr(0, .7)]).sort((x, y) => y[1] - x[1]); return vote(a, l[0][1] > (people.length <= 4 ? .9 : 1.4) ? l[0][0] : null); }
+      const [w, v] = best(b); if (a.mind) for (const [o, s] of b.sus) a.mind.set(o, Math.max(-1, Math.min(4, s * .7))); vote(a, v > (people.length <= 3 ? .7 : people.length === 4 ? 1.6 : 2.1) + rr(-.3, .3) ? w : null);
     }
     // ---- 말을 들었을 때 ----
     function hear(m) {
@@ -69,9 +69,9 @@ const Meet = (() => {
         if (m.kind === 'accuse') { if (m.who === a) add(f, 1); else add(m.who, .9 * trust); }
         else if (m.kind === 'clear') { if (m.who === f) add(f, -.1); else add(m.who, -.6 * trust); }
         else if (m.kind === 'with') { if (m.who === a) { const q = a.saw.get(f); if (q && a.clock - q.t < 15) add(f, -1.5); else { add(f, 2); reply(rr(1.5, 4), 'me', { room: b.place }); } } else { add(m.who, -.9 * trust); add(f, -.5); } }
-        else if (m.kind === 'saw') { if (m.room === room && m.who !== a) add(m.who, 1.5 * trust); if (m.who === a && !a.trail.some(t => t.id === m.room && a.clock - t.t1 < 60)) add(f, 2.2); }
+        else if (m.kind === 'saw') { if (m.room === room && m.who !== a) add(m.who, (M.log.some(q => q.from === f && q.kind === 'accuse' && q.who === m.who) ? 2.3 : 1.5) * trust); if (m.who === a && !a.trail.some(t => t.id === m.room && a.clock - t.t1 < 60)) add(f, 2.2); }
         else if (m.kind === 'me') { // 그 말과 다른 곳에서 봤으면 반박
-          const s = a.saw.get(f), ago = s ? a.clock - s.t : 99, ok = s && (near(s.id, m.room) || (s.was && near(s.was.id, m.room))); if (s && ago < 26) { if (ok) add(f, -.8); else { add(f, 2.3); if (!b.told.has(f)) { b.told.set(f, 1); reply(rr(1.6, 4.5), 'saw', { who: f, room: s.id }); } } } else add(f, m.room === room ? 1.1 : -.15); }
+          const s = a.saw.get(f), ago = s ? a.clock - s.t : 99, ok = s && (near(s.id, m.room) || (s.was && near(s.was.id, m.room))); if (s && ago < 26) { if (ok) add(f, -.8); else { add(f, 2.6); if (!b.told.has(f)) { b.told.set(f, 1); reply(rr(1.6, 4.5), 'saw', { who: f, room: s.id }); } } } else add(f, m.room === room ? 1.1 : -.15); }
         else if (m.kind === 'odd' && a.spook && a.clock - a.spook.t < 70 && a.spook.id === m.room) { add(f, -1.2); reply(rr(1, 3), 'too', {}); }
         const [w, v] = best(b); if (w && v > 4 && !b.called && rand() < .75) { b.called = 1; reply(rr(2.5, 6), 'accuse', { who: w }); }
       }
