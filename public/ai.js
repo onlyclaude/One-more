@@ -1,0 +1,147 @@
+// ai.js — AI 학생의 머리. 화면과 상관없는 계산만 하므로 나중에 서버에서도 그대로 돌릴 수 있습니다.
+const AI = (() => {
+  const W = typeof World !== 'undefined' ? World : require('./world.js');
+  const S = .25, GW = Math.round((W.OFF + W.W) / S) + 1, UP = Math.round(W.OFF / S), GH = Math.round((W.H + 2) / S), R = .27, rand = Math.random, rr = (a, b) => a + (b - a) * rand(), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+  // ---- 길찾기 지도: 걸을 수 있는 칸과, 벽에서 가까운 정도 ----
+  const free = new Uint8Array(GW * GH), near = new Uint8Array(GW * GH);
+  for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) { const x = i * S, z = j * S; const q = W.roomAt(x, z); if (!q || q.kind === 'void') continue; const c = W.collide(x, z, R + .02); if (Math.hypot(c[0] - x, c[1] - z) < .012) free[j * GW + i] = 1; }
+  for (let j = Math.round(37.4 / S); j < GH; j++) for (let i = Math.round(27.5 / S); i <= Math.round(28.5 / S); i++) free[j * GW + i] = 2; // 정문. 열렸을 때만 지나감
+  for (let j = 1; j < GH - 1; j++) for (let i = 1; i < GW - 1; i++) { const k = j * GW + i; if (free[k]) for (const d of [1, -1, GW, -GW]) if (!free[k + d]) near[k] = 1; }
+  // 계단참에서 두 층을 잇는 칸: 1층 쪽에서 오른쪽으로 넘어가면 2층, 2층 쪽에서 왼쪽으로 넘어가면 1층
+  const link = new Map(); for (const st of W.STAIRS) for (let w = 6.5; w <= 7.6; w += S) { const j = Math.round((st.door + st.s * w) / S); for (let u = .5; u <= 1.6; u += S) { const i = Math.round((st.x + u) / S), k = j * GW + i + UP; if (free[k] && free[k - UP]) link.set(k, k - UP); } for (let u = 2.4; u <= 3.5; u += S) { const i = Math.round((st.x + u) / S), k = j * GW + i; if (free[k] && free[k + UP]) link.set(k, k + UP); } }
+  // 가구 틈처럼 갈 수 없는 외딴 칸은 지움
+  { const seen = new Uint8Array(free.length), q = [Math.round(W.spawn.z / S) * GW + Math.round(W.spawn.x / S)]; seen[q[0]] = 1; while (q.length) { const k = q.pop(), l = link.get(k); for (const n of [k + 1, k - 1, k + GW, k - GW, l]) if (n >= 0 && free[n] === 1 && !seen[n]) { seen[n] = 1; q.push(n); } } for (let k = 0; k < free.length; k++) if (free[k] === 1 && !seen[k]) free[k] = 0; }
+  const ok = (k, gate) => free[k] === 1 || (free[k] === 2 && gate);
+  function nearest(x, z, gate) { const i0 = Math.round(x / S), j0 = Math.round(z / S); for (let r = 0; r < 14; r++) { let b = -1, bd = 1e9; for (let j = Math.max(0, j0 - r); j <= Math.min(GH - 1, j0 + r); j++) for (let i = Math.max(0, i0 - r); i <= Math.min(GW - 1, i0 + r); i++) { if (Math.max(Math.abs(i - i0), Math.abs(j - j0)) !== r) continue; const k = j * GW + i; if (!ok(k, gate)) continue; const d = Math.hypot(i * S - x, j * S - z) + (W.roomAt(x, z) && W.sight(x, z, i * S, j * S).solid ? 5 : 0); if (d < bd) { bd = d; b = k; } } if (b >= 0 && bd < 4) return b; } return -1; }
+  const gs = new Float32Array(GW * GH), from = new Int32Array(GW * GH), mark = new Int32Array(GW * GH), shut = new Int32Array(GW * GH); let stamp = 0;
+  function path(x0, z0, x1, z1, gate) { // A*
+    const a = nearest(x0, z0, gate), b = nearest(x1, z1, gate); if (a < 0 || b < 0) return null; stamp++; const bi = b % GW, bj = (b / GW) | 0, ri = i => i >= UP - 60 ? i - UP : i, h = k => { const dx = Math.abs(ri(k % GW) - ri(bi)), dz = Math.abs(((k / GW) | 0) - bj); return Math.max(dx, dz) + .41 * Math.min(dx, dz); };
+    const hp = [], hk = []; const push = (f, k) => { let i = hp.length; hp.push(f); hk.push(k); while (i) { const p = (i - 1) >> 1; if (hp[p] <= f) break; hp[i] = hp[p]; hk[i] = hk[p]; i = p; } hp[i] = f; hk[i] = k; }, pop = () => { const r = hk[0], f = hp.pop(), k = hk.pop(), n = hp.length; if (n) { let i = 0; for (; ;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && hp[c + 1] < hp[c]) c++; if (hp[c] >= f) break; hp[i] = hp[c]; hk[i] = hk[c]; i = c; } hp[i] = f; hk[i] = k; } return r; };
+    mark[a] = stamp; gs[a] = 0; from[a] = -1; push(h(a), a);
+    while (hp.length) { const k = pop(); if (k === b) { const o = []; for (let c = b; c >= 0; c = from[c]) o.push([c % GW * S, ((c / GW) | 0) * S]); return smooth(o.reverse(), gate); } if (shut[k] === stamp) continue; shut[k] = stamp;
+      const lk = link.get(k); if (lk !== undefined && (mark[lk] !== stamp || gs[k] < gs[lk])) { mark[lk] = stamp; gs[lk] = gs[k]; from[lk] = k; push(gs[k] + h(lk), lk); }
+      for (const [dx, dz, c] of [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.41], [1, -1, 1.41], [-1, 1, 1.41], [-1, -1, 1.41]]) { const n = k + dx + dz * GW; if (n < 0 || n >= free.length || !ok(n, gate) || (dx && dz && (!ok(k + dx, gate) || !ok(k + dz * GW, gate)))) continue; const g = gs[k] + c * (near[n] ? 1.7 : 1); if (mark[n] !== stamp || g < gs[n]) { mark[n] = stamp; gs[n] = g; from[n] = k; push(g + h(n), n); } } }
+    return null;
+  }
+  const clearLine = (a, b, gate) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(d / .12); for (let i = 1; i < n; i++) { const x = a[0] + (b[0] - a[0]) * i / n, z = a[1] + (b[1] - a[1]) * i / n; if (!ok(Math.round(z / S) * GW + Math.round(x / S), gate)) return false; } return true; };
+  function smooth(p, gate) { const o = [p[0]]; let i = 0; while (i < p.length - 1) { let j = Math.min(p.length - 1, i + 40); while (j > i + 1 && !clearLine(p[i], p[j], gate)) j--; o.push(p[j]); i = j; } return o; }
+
+  // ---- 방마다 살펴볼 자리 ----
+  const POINTS = new Map(W.ROOMS.filter(r => r.kind !== 'hall' && r.kind !== 'void').map(r => { const p = W.SPOTS.filter(s => W.roomAt(s[0], s[2]) === r).map(s => [s[0], s[2]]); if (r.kind === 'lobby') p.push([24.6, 33], [31, 32]); return [r.id, p]; }));
+
+  function create(id, color, x, z) {
+    return { id, color, x, z, yaw: rr(-.5, .5), head: 0, vx: 0, vz: 0, path: null, pi: 0, state: 'idle', wait: rr(.6, 3.5), lookT: 0, lookAt: 0, carry: 0, torch: true, stride: 0, foot: 0, amp: 0, run: false, seen: new Map(), greet: new Map(), next: null, stuck: 0, think: 0, pause: rr(5, 14), scared: 0, gone: false,
+      // 성격: 걸음 속도, 꼼꼼함, 겁, 사람을 따라다니는 정도
+      pace: rr(2.0, 2.45), care: rr(.45, .95), fear: rand(), social: rand(), busy: false, clock: 0,
+      // 귀신일 때만 씀. fake: 들고 있는 척하는 퓨즈 수
+      ghost: false, dead: false, cd: 0, prey: null, hunt: 0, fake: 0, skip: new Set(), witness: null, shock: null,
+      // 회의에서 말할 기억: 누구를 어디서 봤는지, 내가 어디를 지나왔는지
+      saw: new Map(), trail: [], odd: null };
+  }
+  const go = (a, G, x, z, run, next) => { const p = path(a.x, a.z, x, z, G.gateOpen); if (!p || p.length < 2) { a.state = 'idle'; a.wait = rr(.3, .8); if (p && next) { a.path = null; a.state = 'arrive'; a.next = next; } return; } a.path = p; a.pi = 1; a.state = 'walk'; a.run = !!run; a.next = next; a.stuck = 0; a.best = 1e9; };
+  const look = (a, x, z, t) => { a.lookT = t; a.lookAt = [x, z]; };
+
+  function chooseRoom(a, G) {
+    let best = null, bs = -1e9; for (const [id, pts] of POINTS) { if (!pts.length) continue; const r = W.ROOMS[id], cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2, last = a.seen.get(id); let s = rr(0, 14) - W.dist(cx, cz, a.x, a.z) * .42; if (last !== undefined) s -= 40 * Math.max(.15, 1 - (a.clock - last) / 220); for (const o of G.people) if (o !== a && !o.gone && W.idAt(o.x, o.z) === id) s -= 5 - a.social * 6; if (s > bs) { bs = s; best = id; } } return best;
+  }
+  // ---- 귀신 ----
+  // 귀신이 아는 범위에서 상대가 혼자인지: 근처에서 볼 수 있는 다른 사람이 없어야 함
+  const alone = (a, o, G) => !W.stairAt(o.x, o.z) && !W.stairAt(a.x, a.z) && !G.people.some(c => c !== a && c !== o && !c.gone && ((Math.hypot(c.x - o.x, c.z - o.z) < 13 && !W.sight(c.x, c.z, o.x, o.z).solid) || (Math.hypot(c.x - a.x, c.z - a.z) < 13 && !W.sight(c.x, c.z, a.x, a.z).solid)));
+  function drop(a, cd) { a.prey = null; a.torch = true; a.cd = cd; if (a.state !== 'strike') { a.path = null; a.state = 'idle'; a.wait = rr(.1, .8); } }
+  function stalk(a, G) { // 먹잇감을 고르고 따라감
+    const p = a.prey;
+    if (p) {
+      const d = Math.hypot(p.x - a.x, p.z - a.z), solo = alone(a, p, G); if (p.gone || a.hunt > 14 || (!solo && rand() < .22)) return drop(a, rr(6, 15));
+      a.torch = !(d < 4.5 && solo); // 덮치기 직전에는 손전등을 끔
+      if (d < 1.3 && solo && !W.sight(a.x, a.z, p.x, p.z).solid) { a.path = null; a.state = 'strike'; a.wait = .5; a.next = null; return; }
+      if (a.clock - (a.chase || 0) > .7) { a.chase = a.clock; go(a, G, p.x, p.z, d > 7 || (d < 3.5 && solo), 'stalk'); }
+    } else if (rand() < .07) {
+      const c = G.people.filter(o => o !== a && !o.gone && Math.hypot(o.x - a.x, o.z - a.z) < 24 && alone(a, o, G)).sort((x, y) => Math.hypot(x.x - a.x, x.z - a.z) - Math.hypot(y.x - a.x, y.z - a.z))[0];
+      if (c) { a.prey = c; a.hunt = 0; a.chase = -9; } else a.cd = rr(2, 6);
+    }
+  }
+  function strike(a, dt, G) {
+    const p = a.prey; if (!p) { a.state = 'idle'; return; } look(a, p.x, p.z, .4); if (a.wait > 0) return;
+    const hit = !p.gone && Math.hypot(p.x - a.x, p.z - a.z) < 1.8 && !W.sight(a.x, a.z, p.x, p.z).solid; a.state = 'idle'; drop(a, hit ? G.cooldown : 11);
+    if (!hit) { a.wait = rr(.3, .9); return; }
+    G.on('kill', a, p); a.wait = rr(.4, 1); if (rand() < .22) { a.selfReport = rr(4.5, 8); a.wait = a.selfReport + 1; }
+    else { const far = [...POINTS.keys()].map(k => W.ROOMS[k]).filter(r => { const d = W.dist((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2, a.x, a.z); return d > 12 && d < 36 && POINTS.get(r.id).length; }), r = far[Math.floor(rand() * far.length)], q = r && POINTS.get(r.id)[0]; if (q) { a.room = r.id; a.todo = []; go(a, G, q[0], q[1], rand() < .5, 'search'); } }
+  }
+  // 신고한 뒤 모두 현관에 다시 모였을 때
+  function regroup(a, x, z, cx, cz, cd) { Object.assign(a, { x, z, yaw: Math.atan2(cx - x, -(cz - z)), head: 0, vx: 0, vz: 0, path: null, next: null, state: 'idle', wait: rr(.3, 3.2), hold: 0, scared: 0, follow: null, goal: null, prey: null, torch: true, shock: null, selfReport: 0, lookT: 0, sweep: 0 }); if (a.ghost) a.cd = cd; }
+
+  function decide(a, G) {
+    if (G.gateOpen && a.ghost) { if (Math.hypot(a.x - 28, a.z - 33) < 2.5) { look(a, 28, 38, 3); a.wait = 3; return; } return go(a, G, 28 + rr(-1.5, 1.5), 32.6, false, 'rest'); }
+    if (G.gateOpen) return go(a, G, 28, 39.4, rand() < .75, 'exit');
+    const left = G.need - G.placed, held = G.people.reduce((n, p) => n + (p.gone ? 0 : p.carry), 0);
+    const have = a.ghost ? a.fake : a.carry; if (have && (have >= G.maxCarry || held >= left || rand() < .4)) return go(a, G, W.PANEL.x - rr(.5, 1.1), W.PANEL.z + rr(-.45, .3), rand() < .3, 'panel');
+    if (rand() < .05 + a.social * .1) { const o = G.people.filter(p => p !== a && !p.gone && Math.hypot(p.x - a.x, p.z - a.z) < 14).sort(() => rand() - .5)[0]; if (o) { a.follow = { who: o, t: rr(4, 10) }; return go(a, G, o.x, o.z, false, 'follow'); } }
+    const id = chooseRoom(a, G), pts = POINTS.get(id).slice().sort(() => rand() - .5), n = 1 + (rand() < a.care ? 1 : 0), r = W.ROOMS[id]; a.room = id; a.todo = pts.slice(0, n); if (rand() < .4) a.todo.push([rr(r.x0 + 1, r.x1 - 1), rr(r.z0 + 1, r.z1 - 1)]);
+    const p = a.todo.shift(); go(a, G, p[0], p[1], rand() < .16, 'search');
+  }
+  function arrive(a, G) {
+    const n = a.next; a.next = null; a.state = 'idle'; a.run = false;
+    if (n === 'exit') { a.gone = true; return; }
+    if (n === 'panel') { if (a.carry || a.fake) { a.state = 'put'; a.wait = .7; look(a, W.PANEL.x, W.PANEL.z, 3); } else a.wait = rr(.4, 1.2); return; }
+    if (n === 'fuse') { const f = a.goal; if (f && !f.got && Math.hypot(f.x - a.x, f.z - a.z) < 1.9) { a.state = 'pick'; a.wait = rr(.35, .8); look(a, f.x, f.z, 1.5); } else { a.wait = rr(.6, 1.6); a.sweep = rr(.8, 1.6); } return; }
+    if (n === 'follow') { const f = a.follow; if (f && f.t > 0 && !f.who.gone) { look(a, f.who.x, f.who.z, 1); a.wait = rr(.3, .8); a.state = 'tail'; } else a.wait = rr(.5, 1.5); return; }
+    if (n === 'search') { a.wait = rr(.7, 1.6) + a.care * .7; a.sweep = a.wait; a.state = 'search'; return; }
+    a.wait = rr(.4, 1.4);
+  }
+  const inView = (a, x, z, dist, cos) => { const dx = x - a.x, dz = z - a.z, d = Math.hypot(dx, dz); if (d > dist) return false; const h = a.yaw + a.head; return d < 1 || (dx * Math.sin(h) - dz * Math.cos(h)) / d > cos; };
+
+  // G: {fuses, people, need, placed, maxCarry, gateOpen, app, on(event, agent, data)}
+  function step(a, dt, G) {
+    if (a.gone) return; a.clock += dt; a.wait -= dt; if (a.ghost) { a.cd -= dt; if (a.prey) a.hunt += dt; if (a.selfReport > 0 && (a.selfReport -= dt) <= 0) { const b = G.bodies.find(b => Math.hypot(b.x - a.x, b.z - a.z) < 5); if (b && !G.gateOpen) return G.on('report', a, b); } }
+    if (a.shock && (a.shock.t -= dt) <= 0) { const b = a.shock.b; a.shock = null; if (!G.gateOpen && G.bodies.includes(b)) return G.on('report', a, b); } if (a.follow) a.follow.t -= dt;
+    // 몇 분의 1초마다 주위를 살핌
+    if ((a.think -= dt) <= 0) {
+      a.think = rr(.18, .4);
+      if (!a.ghost && !a.shock && !G.gateOpen) for (const b of G.bodies) if (inView(a, b.x, b.z, 8, .1) && !W.hidden(a.x, a.z, b.x, b.z)) { a.shock = { b, t: rr(.7, 1.5) }; a.hold = 2; look(a, b.x, b.z, 2); break; }
+      if (a.ghost && !G.gateOpen && a.cd <= 0 && a.state !== 'strike' && !(a.selfReport > 0)) stalk(a, G);
+      const id = W.idAt(a.x, a.z), tr = a.trail[a.trail.length - 1]; if (!tr || tr.id !== id) { a.trail.push({ id, t0: a.clock, t1: a.clock }); if (a.trail.length > 14) a.trail.shift(); } else tr.t1 = a.clock;
+      for (const o of G.people) if (o !== a && !o.gone && inView(a, o.x, o.z, 15, .15) && !W.hidden(a.x, a.z, o.x, o.z)) { const q = a.saw.get(o), oid = W.idAt(o.x, o.z); a.saw.set(o, { id: oid, t: a.clock, since: q && a.clock - q.t < 4 ? q.since : a.clock, was: q && q.id !== oid ? { id: q.id, t: q.t } : q && q.was }); if (o.ghost && !a.ghost && !a.odd && Math.hypot(o.x - a.x, o.z - a.z) < 8 && rand() < .006 + a.care * .008) a.odd = o; }
+      const hunting = a.prey ||  a.next === 'fuse' || a.state === 'pick' || a.state === 'put';
+      if (!hunting && (a.ghost ? a.fake : a.carry) < G.maxCarry && !G.gateOpen && !a.scared) for (const f of G.fuses) if (!f.got && !a.skip.has(f) && inView(a, f.x, f.z, 5.2, .35) && !W.sight(a.x, a.z, f.x, f.z).solid && W.idAt(f.x, f.z) === id && rand() < (.35 + a.care * .45) * (a.ghost ? .5 : 1)) { a.goal = f; go(a, G, f.x, f.z, false, 'fuse'); break; }
+      // 사람을 만나면 쳐다봄
+      for (const o of G.people) { if (o === a || o.gone) continue; const d = Math.hypot(o.x - a.x, o.z - a.z); if (d < 4.2 && a.clock - (a.greet.get(o) ?? -99) > 16 && inView(a, o.x, o.z, 4.2, .2) && !W.sight(a.x, a.z, o.x, o.z).solid) { a.greet.set(o, a.clock); look(a, o.x, o.z, rr(.6, 1.8)); if (a.state === 'walk' && !a.run && rand() < .28) a.hold = rr(.4, 1.3); break; } }
+      // 없는 색을 보면 굳었다가 달아남
+      if (G.app && !a.scared && !a.prey && inView(a, G.app.x, G.app.z, 13, .5) && !W.hidden(a.x, a.z, G.app.x, G.app.z)) { a.scared = 1; a.spook = { id: W.idAt(G.app.x, G.app.z), t: a.clock }; a.hold = rr(.5, 1.3); look(a, G.app.x, G.app.z, a.hold + .4); }
+      if (G.gateOpen && a.next !== 'exit' && a.state !== 'arrive' && !a.ghost) { a.state = 'idle'; if (a.wait > 1.5) a.wait = rr(.2, 1.5); if (a.path) { a.path = null; a.wait = rr(.1, 1.2); } }
+    }
+    if (a.scared === 1 && !(a.hold > 0)) { a.scared = 2; a.calm = rr(5, 9); if (a.fear > .35 && !G.gateOpen && a.state !== 'put') { a.next = null; const far = [...POINTS.keys()].map(k => W.ROOMS[k]).map(r => [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2]).filter(p => { const d = W.dist(p[0], p[1], a.x, a.z); return d > 9 && d < 28; }); const p = far[Math.floor(rand() * far.length)]; if (p) go(a, G, p[0], p[1], true, 'rest'); } }
+    if (a.scared === 2 && (a.calm -= dt) < 0) a.scared = 0;
+    let mvx = 0, mvz = 0, face = null;
+    if (a.hold > 0) a.hold -= dt;
+    else if (a.state === 'walk' && a.path) {
+      while (a.pi < a.path.length - 1 && W.fl(a.path[a.pi][0]) !== W.fl(a.x)) { a.pi++; a.best = 1e9; a.stuck = 0; }
+      const p = a.path[a.pi], dx = p[0] - a.x, dz = p[1] - a.z, d = Math.hypot(dx, dz), last = a.pi === a.path.length - 1, reach = last ? (a.next === 'fuse' ? 1.2 : a.next === 'search' ? .5 : .22) : .3;
+      if (d < reach || (last && a.next === 'fuse' && a.goal && Math.hypot(a.goal.x - a.x, a.goal.z - a.z) < 1.3)) { if (last) { a.path = null; arrive(a, G); } else { a.pi++; a.best = 1e9; a.stuck = 0; } }
+      else {
+        const sway = Math.sin(a.clock * 1.1 + a.id * 2) * .09, want = Math.atan2(dx, -dz) + (d > 1.5 ? sway : 0); face = want; const off = Math.abs(wrap(want - a.yaw)), sp = (a.run ? 4.1 : a.pace) * (off > 1 ? .25 : off > .5 ? .65 : 1) * (last && d < .8 ? .6 : 1);
+        mvx = Math.sin(want) * sp; mvz = -Math.cos(want) * sp;
+        if (d < a.best - .05) { a.best = d; a.stuck = 0; } else if ((a.stuck += dt) > 1.1) { const n = a.next, e = a.path[a.path.length - 1]; a.stuck = 0; if (rand() < .3) { a.path = null; a.state = 'idle'; a.wait = rr(.3, 1); } else go(a, G, e[0], e[1], a.run, n); }
+        // 걷다가 문득 멈추거나 뒤를 돌아봄
+        if ((a.pause -= dt) < 0) { a.pause = rr(6, 20); if (!a.run && a.next !== 'fuse') { a.hold = rr(.35, 1.5); if (rand() < .3 + a.fear * .3) look(a, a.x - Math.sin(a.yaw) * 5, a.z + Math.cos(a.yaw) * 5, a.hold + .2); else if (rand() < .4) a.sweep = a.hold; } }
+      }
+    } else if (a.state === 'arrive') arrive(a, G);
+    else if (a.state === 'strike') strike(a, dt, G);
+    else if (a.state === 'pick') { if (a.wait < 0) { if (a.ghost) { if (a.goal) a.skip.add(a.goal); a.fake++; } /* 줍는 척만 함 */ else if (a.goal && !a.goal.got && a.carry < G.maxCarry) { a.goal.got = true; a.carry++; G.on('pick', a); } a.goal = null; a.state = 'idle'; a.wait = rr(.2, .9); } }
+    else if (a.state === 'put') { if (a.wait < 0) { if (a.fake) { a.fake--; a.wait = .7; } else if (a.carry && G.placed < G.need) { a.carry--; G.on('put', a); a.wait = .7; } if (!a.carry && !a.fake) { a.state = 'idle'; a.wait = rr(.3, 1.4); } } }
+    else if (a.state === 'search') { if (a.wait < 0) { a.seen.set(a.room, a.clock); if (a.todo && a.todo.length) { const p = a.todo.shift(); go(a, G, p[0], p[1], false, 'search'); } else { a.state = 'idle'; a.wait = rand() < .2 ? rr(.6, 2.2) : rr(0, .4); } } }
+    else if (a.state === 'tail') { const f = a.follow; if (!f || f.t < 0 || f.who.gone) { a.follow = null; a.state = 'idle'; a.wait = 0; } else if (a.wait < 0) { const d = Math.hypot(f.who.x - a.x, f.who.z - a.z); if (d > 2.4) { const k = 1.5 / d; go(a, G, f.who.x + (a.x - f.who.x) * k, f.who.z + (a.z - f.who.z) * k, d > 7, 'follow'); } else { look(a, f.who.x, f.who.z, 1); a.wait = .4; } } }
+    else if (a.wait < 0) decide(a, G);
+
+    // 몸과 고개 돌리기
+    let headWant = 0; if (a.lookT > 0) { a.lookT -= dt; const w = wrap(Math.atan2(a.lookAt[0] - a.x, -(a.lookAt[1] - a.z)) - a.yaw); headWant = Math.max(-1.25, Math.min(1.25, w)); if (Math.abs(w) > 1 && !face) face = a.yaw + w; } else if (a.sweep > 0) { a.sweep -= dt; headWant = Math.sin(a.clock * 2.3 + a.id) * 1.05; }
+    a.head += (headWant - a.head) * (1 - Math.exp(-dt * 7));
+    if (face !== null) { const w = wrap(face - a.yaw), m = (a.run ? 7 : 4.6) * dt; a.yaw += Math.max(-m, Math.min(m, w * Math.min(1, dt * 9))); }
+    const q = 1 - Math.exp(-dt * 8); a.vx += (mvx - a.vx) * q; a.vz += (mvz - a.vz) * q;
+    // 서로 겹치지 않게 비켜 줌
+    let px = 0, pz = 0; for (const o of G.people) { if (o === a || o.gone) continue; const dx = a.x - o.x, dz = a.z - o.z, d = Math.hypot(dx, dz); if (d < .75 && d > .001) { const f = (.75 - d) * 3.2; px += dx / d * f - dz / d * f * .5; pz += dz / d * f + dx / d * f * .5; } }
+    const [x, z] = W.move(a.x, a.z, (a.vx + px) * dt, (a.vz + pz) * dt, R, G.gateOpen), mv = Math.hypot(W.rx(x) - W.rx(a.x), z - a.z); a.x = x; a.z = z;
+    a.stride += mv * (a.run ? .775 : .975); a.amp += (Math.min(1, mv / dt / 2) - a.amp) * (1 - Math.exp(-dt * 9)); const ft = Math.floor(a.stride + .25); if (ft !== a.foot) { a.foot = ft; if (a.amp > .25) G.on('step', a); }
+  }
+  return { create, step, regroup, inView, path, clearLine, free, S, GW, GH };
+})();
+if (typeof module !== 'undefined') module.exports = AI;

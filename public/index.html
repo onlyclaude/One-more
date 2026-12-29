@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>한 명이 더 있다</title>
+<meta name="claude:search" content="정전된 밤의 학교를 손전등 하나로 돌아다니는 1인칭 3D 공포 게임입니다. 혼자 하거나 방 번호로 친구와 함께 할 수 있습니다. 교실, 과학실, 도서관, 강당, 달빛이 드는 중정을 뒤져 2층짜리 학교에서 AI 학생 다섯 명과 함께 퓨즈 8개를 모으는데, 그중 한 명은 사람을 노리는 귀신입니다. 쓰러진 사람을 발견하면 신고하고, 정해진 메시지로 이야기한 뒤 투표로 귀신을 쫓아내거나, 현관 배전함에 끼워 정문으로 탈출합니다. 방향에 따라 발소리가 들리고, 없는 색의 아바타가 잠깐 나타났다 사라집니다. 키보드, 마우스, 터치로 조작합니다. 귀신 찾기, 학교 괴담, horror school exploration, 마피아류 추리 게임.">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@500;700;800&family=Nanum+Pen+Script&family=Song+Myung&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#e9e6d6;--dim:#a9b0a3;--night:#070b0c;--slate:#111a19;--line:#33443e;--exit:#35c477;--paper:#d9d4bd}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{background:var(--night);color:var(--ink);font:500 16px/1.55 "Gothic A1","Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;word-break:keep-all}
+button{font-family:inherit;font-weight:700;font-size:16px;line-height:1;color:inherit;cursor:pointer;min-height:44px;border-radius:4px;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:3px solid var(--exit);outline-offset:3px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body data-mode="title">
+<style>
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none;opacity:0;transition:opacity 1.6s}
+.ready #view{opacity:1}
+#title{position:fixed;inset:0;display:none;flex-direction:column;justify-content:flex-end;align-items:flex-start;padding:clamp(20px,5vw,64px);background:linear-gradient(180deg,transparent 30%,#070b0ce0 92%)}
+[data-mode=title] #title{display:flex}
+#title h1{font:400 clamp(52px,11vw,124px)/1 "Song Myung","Noto Serif CJK KR",serif;margin:0 0 18px;color:#f0eddd;text-shadow:0 2px 30px #000}
+#title p{margin:0 0 24px;max-width:34em;color:#ced2c4;text-shadow:0 1px 10px #000}
+#go{background:var(--exit);color:#04150c;border:0;padding:0 28px;min-height:54px;font-size:18px}
+.btns{display:flex;flex-wrap:wrap;gap:12px}#friends{background:#0b1213c4;border:2px solid var(--exit);padding:0 28px;min-height:54px;font-size:18px}#title #only{margin:14px 0 0;font-size:14px;color:var(--dim)}
+#go:hover{background:#4fdc8f}#go:disabled{background:#2a3b34;color:#a9b0a3}
+#title #keys{margin:20px 0 0;color:var(--dim);font-size:14px}
+</style>
+<canvas id="view" tabindex="0" aria-label="밤의 학교를 1인칭으로 보는 화면"></canvas>
+<main id="title">
+  <h1>한 명이 더 있다</h1>
+  <p>야간자율학습 중에 전기가 나갔다. 학교에 남은 사람들. 그중 하나는 사람이 아니다. 퓨즈 8개를 찾아 현관 배전함에 끼우면 정문이 열린다.</p>
+  <div class="btns"><button id="go" disabled>불이 꺼지는 중</button><button id="friends" hidden>친구와 하기</button></div>
+  <p id="fail" hidden>이 브라우저에서는 3D 화면을 열 수 없어요. 크롬이나 사파리 최신 버전으로 열어 주세요.</p>
+  <p id="only">친구와 함께 하기는 게임 주소에서 열면 할 수 있어요.</p>
+  <p id="keys">키보드는 WASD로 걷고 화살표로 둘러봐요. 태블릿은 왼쪽을 밀어 걷고 오른쪽을 밀어 둘러봐요. 이어폰을 끼면 발소리의 방향이 들려요.</p>
+</main>
+<style>
+#hud{display:none}
+[data-mode=play] #hud{display:block}
+#where{position:fixed;left:16px;top:16px;font-size:20px;font-weight:800;text-shadow:0 1px 8px #000;opacity:.8;pointer-events:none}
+#where.pop{animation:pop 2.6s ease-out}
+@keyframes pop{0%{opacity:0;transform:translateY(-6px)}14%,60%{opacity:1;transform:none}100%{opacity:.8}}
+#goal{position:fixed;left:16px;top:48px;font-size:16px;color:#f0c27a;text-shadow:0 1px 8px #000;pointer-events:none;max-width:60vw}
+#dots{position:fixed;left:16px;top:80px;display:flex;gap:6px;pointer-events:none}
+#dots i,#names i{display:inline-block;width:14px;height:14px;border-radius:50%;border:1px solid #ffffff59}
+#dots .out i,#names .out i{background:#2a2f2e!important;opacity:.7}#names .out{text-decoration:line-through;opacity:.55}
+.ghosted #act{bottom:24px}
+.ghosted #dots span:first-child i{outline-color:#6b7370}.ghosted #pad,.ghosted #hint,.ghosted #where{display:none}
+#veil{position:fixed;inset:0;background:#020303;opacity:0;pointer-events:none;transition:opacity .55s}#veil.on{opacity:1;transition-duration:.09s}
+#dots span:first-child i{outline:2px solid #e9e6d6;outline-offset:1px;margin-right:4px}
+#tag{position:fixed;left:0;top:0;font-weight:800;font-size:16px;background:#0b1213b8;padding:2px 10px;border-radius:4px;opacity:0;pointer-events:none;white-space:nowrap}
+#tag.on{opacity:1}
+#act{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);background:#f0c27a;color:#1d1404;border:0;padding:0 22px;min-height:52px;display:none;font-size:17px;white-space:nowrap}
+#act.on{display:block}
+.touch #act{bottom:120px}
+#act.info{background:#0b1213d9;color:var(--ink)}#act.info kbd{display:none}
+#act.alarm{background:#d8382b;color:#fff}#act.alarm kbd{border-color:#ffffff90}
+#act kbd{font:inherit;border:2px solid #1d140480;border-radius:4px;padding:2px 8px;margin-right:10px}
+#top{position:fixed;right:12px;top:12px;display:flex;gap:8px}
+#top button,#pad button{background:#0b1213b8;border:1px solid var(--line);padding:0 16px}
+#hint{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);text-align:center;background:#0b1213c4;padding:10px 18px;border-radius:4px;opacity:0;transition:opacity .8s;pointer-events:none;font-size:15px}
+#hint.on{opacity:1}
+.touch #hint{bottom:auto;top:108px}.touch .kb,body:not(.touch) .tc{display:none}
+#pad{display:none;position:fixed;right:18px;bottom:22px;gap:12px}
+.touch #pad{display:flex}
+#pad button{width:78px;height:78px;border-radius:50%;padding:0;font-size:15px}
+#pad button[aria-pressed=true]{background:#e9e6d6;color:#0b1213;border-color:#e9e6d6}
+#stick{position:fixed;width:124px;height:124px;margin:-62px 0 0 -62px;border:2px solid #e9e6d655;border-radius:50%;opacity:0;pointer-events:none}
+#stick.on{opacity:1}
+#knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:#e9e6d688}
+</style>
+<div id="hud">
+  <div id="where" role="status"></div>
+  <div id="goal" role="status"></div>
+  <div id="dots" aria-hidden="true"></div>
+  <div id="tag"></div>
+  <button id="act"><kbd class="kb">E</kbd><span id="actText"></span></button>
+  <div id="top"><button id="bMap">안내도</button><button id="bSet">설정</button></div>
+  <div id="hint"><span class="kb">WASD 걷기, 화살표나 마우스 둘러보기, Shift 달리기, F 손전등, E 줍기와 신고, M 안내도</span><span class="tc">왼쪽을 밀면 걷고, 오른쪽을 밀면 둘러봐요. 주황빛이 도는 퓨즈를 찾으세요</span></div>
+  <div id="pad"><button id="bRun" aria-pressed="false">달리기</button><button id="bTorch" aria-pressed="true">손전등</button></div>
+</div>
+<div id="veil"></div>
+<div id="stick"><div id="knob"></div></div>
+<style>
+.sheet{position:fixed;inset:0;display:none;place-items:center;padding:14px;background:#050809c9;overflow:auto}
+[data-mode=map] #mapSheet,[data-mode=set] #setSheet{display:grid}
+.sheet>div{width:min(100%,900px);max-height:100%;overflow:auto}
+#mapSheet>div{background:var(--paper);color:#1f2a25;padding:clamp(12px,2.4vw,26px);width:min(100%,900px,calc((100vh - 215px)*1.55));min-width:min(100%,330px)}
+.head{display:flex;align-items:center;gap:14px;margin-bottom:12px;flex-wrap:wrap}
+.head h2{font:400 30px/1.1 "Song Myung","Noto Serif CJK KR",serif;margin:0}
+.head span{flex:1;white-space:nowrap}
+.head button{background:#1f2a25;color:#efecdc;border:0;padding:0 20px}
+.fl{display:flex;gap:6px}.head .fl button{background:transparent;color:#1f2a25;border:2px solid #1f2a25;padding:0 16px}.head .fl button[aria-pressed=true]{background:#1f2a25;color:#efecdc}
+#names{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:12px;font-weight:700}#names i{margin-right:7px;vertical-align:-2px;border-color:#1f2a2566}
+#map{display:block;width:100%;aspect-ratio:56/38}
+#setSheet>div{background:var(--slate);border:1px solid var(--line);padding:24px;width:min(100%,460px)}
+#setSheet label,.row{display:block;margin:18px 0 0;font-weight:700}
+input[type=range]{width:100%;height:44px;accent-color:var(--exit);display:block}
+.seg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+.seg button{background:#1b2725;border:1px solid var(--line);padding:0}
+.seg button[aria-pressed=true]{background:var(--exit);color:#04150c;border-color:var(--exit)}
+.flex{display:flex!important;align-items:center;justify-content:space-between}
+#gore{background:#1b2725;border:1px solid var(--line);padding:0 20px}#gore[aria-pressed=true]{background:var(--exit);color:#04150c}
+#test{width:100%;background:#1b2725;border:1px solid var(--line);font-size:15px}
+#end{position:fixed;inset:0;display:none;padding:clamp(18px,5vw,80px);background:#05090af0;overflow:auto}
+[data-mode=end] #end{display:flex}
+#end h2{font:400 clamp(38px,7vw,76px)/1.1 "Song Myung","Noto Serif CJK KR",serif;margin:0 0 22px}
+#end dl{display:grid;grid-template-columns:auto 1fr;gap:8px 26px;margin:0 0 26px;font-size:18px}
+#end dt{color:var(--dim)}#end dd{margin:0;font-weight:700}
+#end p{margin:0 0 28px;color:#f0c27a;font-size:18px}
+.endg{margin:auto;width:min(100%,1060px);display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:26px 50px;align-items:center}@media(max-width:760px){.endg{grid-template-columns:minmax(0,1fr)}}
+#eList{list-style:none;margin:0;padding:0;width:min(100%,460px)}#eList li{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}#eList i{width:16px;height:16px;border-radius:50%;border:1px solid #ffffff59}#eList span{margin-left:auto;color:var(--dim)}
+#home{background:transparent;border:1px solid var(--line);padding:0 24px;min-height:54px}
+#again{background:var(--exit);color:#04150c;border:0;padding:0 28px;min-height:54px;font-size:18px}
+#setSheet .head button{background:var(--ink);color:#0b1213}
+</style>
+<section id="mapSheet" class="sheet" aria-label="학교 안내도"><div>
+  <div class="head"><h2>학교 안내도</h2><div class="fl"><button data-f="0">1층</button><button data-f="1">2층</button></div><span id="count"></span><button id="closeMap">접기</button></div>
+  <canvas id="map"></canvas>
+  <div id="names" aria-label="학교에 남은 사람"></div>
+</div></section>
+<section id="setSheet" class="sheet" aria-label="설정"><div>
+  <div class="head"><h2>설정</h2><span></span><button id="closeSet">계속하기</button></div>
+  <label for="bright">밝기</label><input id="bright" type="range" min="60" max="220" step="5">
+  <label for="look">둘러보는 속도</label><input id="look" type="range" min="40" max="220" step="5">
+  <label for="vol">발소리 크기</label><input id="vol" type="range" min="0" max="200" step="5">
+  <button id="test">이어폰 시험: 내 둘레를 한 바퀴 걷는 소리</button>
+  <div class="row flex">피와 잡아먹는 장면<button id="gore" aria-pressed="true">켜짐</button></div>
+  <div class="row">화질</div>
+  <div class="seg"><button data-q="auto">자동</button><button data-q="high">높음</button><button data-q="mid">보통</button><button data-q="low">낮음</button></div>
+</div></section>
+<style>
+#meet{position:fixed;inset:0;display:none;background:#070c0df2}
+[data-mode=meet] #meet{display:block}
+#meet>div{height:100%;max-width:1080px;margin:auto;padding:14px 16px;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(230px,300px) minmax(0,1fr);gap:12px 22px}
+#mTop{grid-column:1/-1;display:flex;align-items:baseline;gap:16px}
+#mTop h2{flex:1;font:400 clamp(21px,3.4vw,32px)/1.25 "Song Myung","Noto Serif CJK KR",serif;margin:0}
+#mTime{font-size:24px;font-weight:800;color:#f0c27a;white-space:nowrap}
+#mSide{overflow:auto}
+#mList{list-style:none;margin:0 0 10px;padding:0}
+#mList li{display:flex;align-items:center;gap:10px;min-height:50px;border-bottom:1px solid var(--line);font-size:17px}
+#meet i{flex:none;width:18px;height:18px;border-radius:50%;border:1px solid #ffffff59}
+#mList em{margin-left:auto;font-style:normal;font-size:14px;color:var(--dim)}
+#mList span{margin-left:auto;color:var(--dim);font-size:15px}#mList span.hot{color:#f0c27a;font-weight:800}
+#mList em+*{margin-left:0}
+#mList .v{margin-left:auto;background:#1b2725;border:1px solid var(--line);padding:0 14px;min-height:40px;font-size:15px}#mList .v.on{background:#d8382b;border-color:#d8382b;color:#fff}
+#mList .out b{text-decoration:line-through;opacity:.55}#mList .out span{color:#ef7a6d}#mList .gone{background:#d8382b2e}
+#mSkip{width:100%;background:transparent;border:1px solid var(--line)}
+#mLog{overflow:auto;background:#0d1516;border:1px solid var(--line);padding:10px 14px}
+#mLog p{display:flex;align-items:center;gap:9px;margin:0 0 9px;animation:in .25s}
+#mLog b{font-weight:800;white-space:nowrap}#mLog .mine span{color:#8fe3b3}
+@keyframes in{from{opacity:0;transform:translateY(5px)}}
+#mBottom{grid-column:1/-1}
+#mPick{display:flex;flex-wrap:wrap;gap:7px;max-height:32vh;overflow:auto}
+#mPick button{display:inline-flex;align-items:center;gap:7px;background:#1b2725;border:1px solid var(--line);padding:0 13px;font-size:15px}
+#mPick .near{border-color:var(--exit)}#mPick .back{background:transparent;color:var(--dim)}
+#mPick .q{flex:0 0 100%;margin:2px 0 0;font-weight:800;color:#f0c27a}
+#mNote{display:none;color:var(--dim);margin:0}.mute #mNote{display:block}.over #mNote{display:none}
+#mGo{background:var(--ink);color:#0b1213;border:0;padding:0 26px;min-height:52px}
+@media(max-width:640px){#meet>div{grid-template:auto auto minmax(90px,1fr) auto/minmax(0,1fr);gap:9px;padding:10px 12px}#mSide{max-height:42vh}#mList li{min-height:42px;font-size:16px}#mList .v{min-height:36px}#mPick{max-height:27vh}#mPick button{font-size:14px;padding:0 10px;min-height:42px}#mLog p{font-size:15px;margin-bottom:6px}}
+@media(max-height:560px) and (min-width:641px){#mList li{min-height:41px;font-size:15px}#mList .v{min-height:36px}#mPick button{min-height:38px;font-size:14px}#mPick{max-height:38vh}#meet>div{padding:8px 14px;gap:8px 18px}}
+</style>
+<section id="meet" aria-label="회의와 투표"><div>
+  <div id="mTop"><h2 id="mText"></h2><span id="mTime"></span></div>
+  <div id="mSide"><ul id="mList"></ul><button id="mSkip">투표 넘기기</button></div>
+  <div id="mLog" role="log"></div>
+  <div id="mBottom"><div id="mPick"></div><p id="mNote">죽은 사람은 듣기만 할 수 있어요.</p><button id="mGo" hidden>다시 흩어지기</button></div>
+</div></section>
+<style>
+#lobby{position:fixed;inset:0;display:none;align-items:center;padding:clamp(18px,7vw,90px);background:linear-gradient(90deg,#070b0cf2 40%,#070b0c99);overflow:auto}
+[data-mode=lobby] #lobby{display:flex}
+#lobby>div{width:min(100%,470px);margin:auto 0}
+#lobby h2{font:400 clamp(34px,6vw,54px)/1.1 "Song Myung","Noto Serif CJK KR",serif;margin:0 0 20px}
+#lobby label{display:block;font-weight:700;margin:0 0 6px}
+#lobby input{width:100%;height:52px;background:#0d1516;color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:0 14px;font:700 18px "Gothic A1","Noto Sans CJK KR",sans-serif;-webkit-user-select:text;user-select:text}
+#lobby button{background:#1b2725;border:1px solid var(--line);padding:0 20px;min-height:50px}
+#lobby .pri{background:var(--exit);color:#04150c;border-color:var(--exit)}#lobby button:disabled{opacity:.45}
+.two{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin:0 0 18px}
+#mk{width:100%;margin:16px 0 22px}
+#lErr{color:#ef7a6d;min-height:1.6em;margin:0}
+#lCode{font-size:64px;font-weight:800;letter-spacing:.08em;line-height:1;margin:0 0 12px;color:#f0c27a}
+#lList{list-style:none;margin:18px 0;padding:0}#lList li{display:flex;padding:11px 0;border-bottom:1px solid var(--line);font-size:18px}#lList span{margin-left:auto;color:var(--dim);font-size:15px}
+.ai{display:flex;align-items:center;gap:10px;margin:0 0 8px;font-weight:700}.ai span{margin-right:auto}#lobby .ai button{width:50px;padding:0;font-size:22px}#lAi{min-width:44px;text-align:center}
+#lSum,#lWait{color:var(--dim);margin:0 0 12px}
+#lost{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#d8382b;color:#fff;padding:8px 18px;border-radius:4px;font-weight:700;z-index:9}
+</style>
+<section id="lobby" aria-label="대기실"><div>
+  <div id="lIn"><h2>친구와 하기</h2>
+    <label for="nick">별명</label><input id="nick" maxlength="10" autocomplete="off">
+    <button id="mk" class="pri">방 만들기</button>
+    <label for="code">방 번호로 들어가기</label><div class="two"><input id="code" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="네 자리"><button id="jn">들어가기</button></div>
+    <p id="lErr" role="alert"></p><button id="lBack">처음으로</button></div>
+  <div id="lRoom" hidden><p style="margin:0;font-weight:700">방 번호</p><p id="lCode"></p><button id="lCopy">초대 주소 복사</button>
+    <ul id="lList"></ul><div class="ai"><span>AI 학생</span><button id="aiDown" aria-label="AI 학생 줄이기">−</button><b id="lAi"></b><button id="aiUp" aria-label="AI 학생 늘리기">+</button></div>
+    <p id="lSum"></p><p id="lWait" role="status"></p><div class="btns"><button id="lGo" class="pri">시작하기</button><button id="lOut">나가기</button></div></div>
+</div></section>
+<div id="lost" role="status" hidden>다시 연결하는 중</div>
+<section id="end" aria-label="결과"><div class="endg"><div>
+  <h2 id="eTitle"></h2>
+  <dl><dt>귀신</dt><dd id="eGhost"></dd><dt>살아남은 사람</dt><dd id="eOut"></dd><dt>걸린 시간</dt><dd id="eTime"></dd><dt>내 발소리</dt><dd id="eSteps"></dd><dt>없는 색</dt><dd id="eSeen"></dd></dl>
+  <p id="eLine"></p>
+  <div class="btns"><button id="again">다시 들어가기</button><button id="home" hidden>처음으로</button></div></div>
+  <ul id="eList"></ul></div>
+</section>
+<script src="world.js"></script>
+<script src="textures.js"></script>
+<script src="engine.js"></script>
+<script src="sound.js"></script>
+<script src="ai.js"></script>
+<script src="meet.js"></script>
+<script src="host.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

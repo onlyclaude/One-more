@@ -1,0 +1,9 @@
+{
+  // Cloudflare 화면의 프로젝트 이름도 이것과 같아야 한다
+  "name": "one-more",
+  "main": "src/worker.mjs",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./public" },
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
+}

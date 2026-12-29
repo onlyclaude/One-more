@@ -1,0 +1,70 @@
+// 인터넷 서버(Cloudflare Workers). 방 하나마다 Room이 하나씩 생기고, 규칙은 public/host.js를 그대로 쓴다.
+import Host from '../public/host.js';
+
+const NEAR = { locationHint: 'apac-ne' };                 // 한국, 일본 쪽에 방을 만들어 달라는 부탁
+const CODE = /^\d{4}$/;
+const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+const roomOf = (env, code) => env.ROOMS.get(env.ROOMS.idFromName(code), NEAR);
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    if (url.pathname === '/api/health') return json({ game: 'one-more' });
+    // 방 만들기: 비어 있는 번호를 찾아 잠시 맡아 둔다
+    if (url.pathname === '/api/new') {
+      if (req.method !== 'POST') return json({ error: 'method' }, 405);
+      const from = req.headers.get('origin'); if (from && new URL(from).host !== url.host) return json({ error: 'origin' }, 403);
+      for (let i = 0; i < 8; i++) {
+        const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 9000 + 1000);
+        if ((await roomOf(env, code).fetch('https://room/claim')).ok) return json({ code });
+      }
+      return json({ error: 'busy' }, 503);
+    }
+    const m = url.pathname.match(/^\/ws\/([^/]+)$/);
+    if (m) {
+      if (!CODE.test(m[1])) return json({ error: 'code' }, 400);
+      if (req.headers.get('upgrade') !== 'websocket') return json({ error: 'upgrade' }, 426);
+      const from = req.headers.get('origin'); if (from && new URL(from).host !== url.host) return json({ error: 'origin' }, 403);   // 다른 사이트에서 몰래 붙지 못하게
+      const h = new Headers(req.headers); h.delete('cookie'); h.set('x-code', m[1]);
+      return roomOf(env, m[1]).fetch(new Request(req.url, { headers: h }));
+    }
+    return json({ error: 'not found' }, 404);
+  },
+};
+
+// 빈 방 유지, 조용한 연결을 끊긴 것으로 보는 시간, 들어온다는 말이 없을 때 끊는 시간, 1초에 받을 최대 메시지
+const HOLD = 90000, SILENT = 9000, GREET = 5000, FLOOD = 60, STEP = Host.STEP * 1000;
+export class Room {
+  constructor() { this.game = null; this.code = ''; this.keep = 0; this.timer = null; this.socks = new Map(); }
+  open() { this.game = new Host.Room({ code: this.code }); }
+  alive() { return this.socks.size > 0 || Date.now() < this.keep; }
+  async fetch(req) {
+    const url = new URL(req.url);
+    if (url.pathname === '/claim') { if (this.alive()) return new Response('taken', { status: 409 }); this.game = null; this.keep = Date.now() + HOLD; return new Response('ok'); }
+    this.code = req.headers.get('x-code') || this.code;
+    const [client, ws] = Object.values(new WebSocketPair()); ws.accept();
+    const s = { ws, id: 0, seen: Date.now(), sec: 0, n: 0 }, fresh = url.searchParams.get('new') === '1', late = setTimeout(() => { if (!s.id) this.shut(s, 1000, 'greet'); }, GREET);
+    ws.addEventListener('message', e => {
+      if (typeof e.data !== 'string') return; const now = Date.now(), sec = now / 1000 | 0; if (sec !== s.sec) { s.sec = sec; s.n = 0; } if (++s.n > FLOOD) return this.drop(s, true); s.seen = now;
+      if (s.id) return e.data === '{"t":"bye"}' ? this.drop(s, true) : this.game.receive(s.id, e.data); if (s.over) return;
+      let hello; try { hello = JSON.parse(e.data); } catch { } if (hello?.t !== 'join' || e.data.length > 400) return this.shut(s, 1000, 'greet'); clearTimeout(late); this.enter(s, hello, fresh);
+    });
+    ws.addEventListener('close', () => { clearTimeout(late); this.drop(s); }); ws.addEventListener('error', () => { clearTimeout(late); this.drop(s); }); return new Response(null, { status: 101, webSocket: client });
+  }
+  enter(s, hello, fresh) {
+    if (!this.alive()) { if (!fresh && !hello.key) { s.ws.send('{"t":"none"}'); return this.shut(s, 1000, 'none'); } this.game = null; }
+    if (!this.game) this.open(); const id = this.game.join(t => { try { s.ws.send(t); } catch { this.drop(s); } }, hello); if (!id) return this.shut(s, 1000, 'full');
+    const old = this.socks.get(id); s.id = id; this.socks.set(id, s); if (old) this.shut(old, 4001, 'moved'); this.run();   // 같은 사람이 다시 들어오면 옛 연결을 닫는다
+  }
+  shut(s, code, why) { s.over = true; try { s.ws.close(code, why); } catch { } }
+  // gone: 스스로 나간 경우. 아니면 자리를 남겨 두고 돌아오기를 기다린다
+  drop(s, gone) {
+    if (s.over) return; this.shut(s, 1000, 'bye'); if (!s.id || this.socks.get(s.id) !== s) return; this.socks.delete(s.id); if (gone) this.game.leave(s.id); else this.game.lost(s.id);
+    if (!this.socks.size) { this.keep = Date.now() + HOLD; if (this.timer) { clearInterval(this.timer); this.timer = null; } }
+  }
+  // 사람이 있을 때만 돈다. 아무도 없으면 멈춰서 무료 사용량을 아낀다
+  run() {
+    if (this.timer) return; let last = Date.now(), acc = 0;
+    this.timer = setInterval(() => { const now = Date.now(); acc += Math.min(250, now - last); last = now; while (acc >= STEP) { acc -= STEP; this.game.step(); } for (const s of [...this.socks.values()]) if (now - s.seen > SILENT) this.drop(s); }, STEP);
+  }
+}
