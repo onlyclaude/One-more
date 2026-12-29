@@ -1,11 +1,11 @@
 // world.js — 학교 맵 데이터: 방, 벽, 가구, 충돌체. 화면 코드와 분리되어 있어서 나중에 서버에서도 그대로 씁니다.
 // 단위는 m. x는 동쪽, z는 남쪽, y는 위쪽.
-// 2층은 계산할 때 x에 OFF를 더한 자리에 따로 펼쳐 두고, 그릴 때만 1층 위(H2 높이)로 옮깁니다.
+// 층은 0(1층), 1(2층), 2(지하 1층). 계산할 때는 x에 층 * OFF를 더한 자리에 따로 펼쳐 두고, 그릴 때만 제 높이(BY)로 옮깁니다.
 const World = (() => {
   const W = 56, H = 38, CEIL = 3, T = 0.16, OFF = 100, H2 = 3.45;
-  const fl = x => x >= OFF - 15 ? 1 : 0, rx = x => x >= OFF - 15 ? x - OFF : x;
+  const BY = [0, H2, -H2], fl = x => x >= 2 * OFF - 15 ? 2 : x >= OFF - 15 ? 1 : 0, rx = x => x - fl(x) * OFF;
   // 텍스처 층 번호 (textures.js와 순서가 같아야 함)
-  const L = { HALLWALL: 0, ROOMWALL: 1, TILE: 2, TERRAZZO: 3, WOODFLOOR: 4, CEILING: 5, WOOD: 6, METAL: 7, DIRT: 8, GRIME: 9, BOARD1: 10, BOARD2: 11, SIGN: 12, POSTER: 13, DECAL: 14, BRICK: 15, BOOKS: 16, WHITE: 17, BOARD3: 18, BLOOD: 19, SIGN2: 20, BOARD4: 21 };
+  const L = { HALLWALL: 0, ROOMWALL: 1, TILE: 2, TERRAZZO: 3, WOODFLOOR: 4, CEILING: 5, WOOD: 6, METAL: 7, DIRT: 8, GRIME: 9, BOARD1: 10, SIGN3: 22, NOTE: 23, BOARD2: 11, SIGN: 12, POSTER: 13, DECAL: 14, BRICK: 15, BOOKS: 16, WHITE: 17, BOARD3: 18, BLOOD: 19, SIGN2: 20, BOARD4: 21 };
 
   const ROOM1 = [
     ['북쪽 복도', 0, 8, 56, 11, 'hall'], ['서쪽 복도', 10, 11, 13, 27, 'hall'], ['가운데 복도', 25, 11, 28, 27, 'hall'],
@@ -27,9 +27,16 @@ const World = (() => {
     ['동아리실', 0, 30, 10, 38, 'club'], ['학생회실', 10, 30, 22, 38, 'council'], ['휴게실', 22, 30, 34, 38, 'rest'],
     ['2층 화장실', 34, 30, 42, 38, 'toilet'], ['강당', 46, 30, 56, 38, 'stage'], ['2층 남쪽 계단', 42, 30, 46, 38, 'stairs'],
   ];
-  const ROOMS = [...ROOM1.map(r => [...r, 0]), ...ROOM2.map(([n, a, b, c, d, k]) => [n, a + OFF, b, c + OFF, d, k, 1])].map(([name, x0, z0, x1, z1, kind, f], id) => ({ id, name, x0, z0, x1, z1, kind, f }));
+  const ROOM3 = [
+    ['지하 북쪽 복도', 10, 8, 46, 11, 'hall'], ['지하 가운데 복도', 28, 11, 31, 27, 'hall'], ['지하 남쪽 복도', 10, 27, 46, 30, 'hall'],
+    ['기계실', 10, 0, 20, 8, 'base'], ['지하 북쪽 계단', 20, 0, 24, 8, 'stairs'], ['전기실', 24, 0, 34, 8, 'base'], ['체육 창고', 34, 0, 46, 8, 'base'],
+    ['보일러실', 10, 11, 28, 19, 'base'], ['미술 창고', 10, 19, 28, 27, 'base'], ['대피소', 31, 11, 46, 19, 'base'], ['문서고', 31, 19, 46, 27, 'base'],
+    ['샤워실', 10, 30, 20, 38, 'toilet'], ['0반', 20, 30, 30, 38, 'class'], ['급수실', 30, 30, 42, 38, 'base'], ['지하 남쪽 계단', 42, 30, 46, 38, 'stairs'],
+  ];
+  const ROOMS = [...ROOM1.map(r => [...r, 0]), ...ROOM2.map(([n, a, b, c, d, k]) => [n, a + OFF, b, c + OFF, d, k, 1]), ...ROOM3.map(([n, a, b, c, d, k]) => [n, a + 2 * OFF, b, c + 2 * OFF, d, k, 2])].map(([name, x0, z0, x1, z1, kind, f], id) => ({ id, name, x0, z0, x1, z1, kind, f }));
 
-  const cell = [0, 1].map(() => new Int8Array(W * H).fill(-1));
+  const OLD = ROOMS.filter(r => r.f < 2); // 지하를 만들기 전부터 있던 방들
+  const cell = [0, 1, 2].map(() => new Int8Array(W * H).fill(-1));
   for (const r of ROOMS) for (let z = r.z0; z < r.z1; z++) for (let x = r.x0; x < r.x1; x++) cell[r.f][z * W + x - r.f * OFF] = r.id;
   const idAt = (x, z) => { const f = fl(x); x -= f * OFF; return (x < 0 || z < 0 || x >= W || z >= H) ? -1 : cell[f][Math.floor(z) * W + Math.floor(x)]; };
   const roomAt = (x, z) => ROOMS[idAt(x, z)] || null;
@@ -41,7 +48,8 @@ const World = (() => {
     ['v', 28, 18], ['v', 43, 18], ['v', 46, 14], ['v', 46, 20], ['v', 46, 24],
     ['h', 30, 7], ['h', 30, 12], ['h', 30, 19], ['h', 30, 37], ['h', 30, 43], ['h', 30, 47], ['h', 30, 53],
   ], DOOR2 = DOOR1.filter(d => d[0] !== 'v' || (d[1] !== 28 && d[1] !== 43)).concat([['h', 30, 27]]);
-  const DOORS = [...DOOR1, ...DOOR2.map(([a, l, s]) => a === 'v' ? [a, l + OFF, s] : [a, l, s + OFF])];
+  const DOOR3 = [['h', 8, 14], ['h', 8, 21], ['h', 8, 28], ['h', 8, 40], ['h', 11, 15], ['v', 28, 15], ['v', 28, 22], ['v', 31, 14], ['v', 31, 23], ['h', 27, 14], ['h', 27, 40], ['h', 30, 14], ['h', 30, 21], ['h', 30, 27], ['h', 30, 36], ['h', 30, 43]];
+  const lift = (l, f) => l.map(([a, k, s]) => a === 'v' ? [a, k + f * OFF, s] : [a, k, s + f * OFF]), DOORS = [...DOOR1, ...lift(DOOR2, 1), ...lift(DOOR3, 2)];
   const doorSet = new Set();
   for (const [a, line, s] of DOORS) { doorSet.add(a + line + ':' + s); doorSet.add(a + line + ':' + (s + 1)); }
 
@@ -53,7 +61,7 @@ const World = (() => {
   // ---- 도형 만들기 ----
   const FL = 15; // p3 n3 uv2 layer1 color3 gloss emissive alpha
   const makeBuf = () => ({ chunks: new Map() });
-  const solid = makeBuf(), clear = makeBuf(), statue = makeBuf(), fuse = makeBuf(), fuseLie = makeBuf(), leaf = makeBuf(), chain = makeBuf(), part = Object.fromEntries(['avBody', 'avHead', 'avLeg', 'avArmL', 'avArmR', 'avLens', 'avEyes', 'torchOnly', 'blob', 'hat', 'cutL', 'cutR', 'cutH', 'jawL', 'jawR', 'limb', 'knob', 'drop', 'splat0', 'splat1', 'splat2', 'splat3', 'wall0', 'wall1'].map(k => [k, makeBuf()]));
+  const solid = makeBuf(), clear = makeBuf(), statue = makeBuf(), fuse = makeBuf(), fuseLie = makeBuf(), leaf = makeBuf(), chain = makeBuf(), part = Object.fromEntries(['avBody', 'avHead', 'avLeg', 'avArmL', 'avArmR', 'avLens', 'avEyes', 'torchOnly', 'blob', 'hat', 'cutL', 'cutR', 'cutH', 'jawL', 'jawR', 'limb', 'knob', 'drop', 'splat0', 'splat1', 'splat2', 'splat3', 'wall0', 'wall1', 'man', 'manHead', 'doll', 'dollHead', 'eye', 'chairM', 'ball', 'door', 'dark', 'foot0', 'foot1', 'note0', 'note1', 'note2', 'note3', 'note4', 'note5', 'note6', 'note7', 'note8', 'note9'].map(k => [k, makeBuf()]));
   let out = solid;
   const colliders = [], lights = [], footprints = [], tall = [], edges = new Map();
   let M = { x: 0, y: 0, z: 0, c: 1, s: 0 };
@@ -67,7 +75,7 @@ const World = (() => {
   const tn = n => [n[0] * M.c + n[2] * M.s, n[1], -n[0] * M.s + n[2] * M.c];
   const DEF = { l: L.WHITE, c: [1, 1, 1], g: 0.1, e: 0, a: 1 };
   function chunkFor(p) {
-    const k = Math.floor(p[0] / 7) + ',' + Math.floor(p[2] / 7) + ',' + (p[1] > 3.42 ? 1 : 0);
+    const k = Math.floor(p[0] / 7) + ',' + Math.floor(p[2] / 7) + ',' + (p[1] > 3.42 ? 1 : p[1] < -.2 ? 2 : 0);
     let c = out.chunks.get(k);
     if (!c) out.chunks.set(k, c = { v: [], i: [], n: 0 });
     return c;
@@ -76,7 +84,7 @@ const World = (() => {
   const DRAW = typeof document !== 'undefined'; // 서버에서는 벽과 가구의 자리만 필요하고 모양은 만들지 않음
   function quad(pts, n, uv, o) {
     if (!DRAW) return;
-    const P = pts.map(tp); if (P[0][0] > OFF - 15) for (const p of P) { p[0] -= OFF; p[1] += H2; } const N = Array.isArray(n[0]) ? n.map(tn) : null, n1 = N ? null : tn(n);
+    const P = pts.map(tp); const F = fl(P[0][0]); if (F) for (const p of P) { p[0] -= F * OFF; p[1] += BY[F]; } const N = Array.isArray(n[0]) ? n.map(tn) : null, n1 = N ? null : tn(n);
     const c = chunkFor([(P[0][0] + P[2][0]) / 2, (P[0][1] + P[2][1]) / 2, (P[0][2] + P[2][2]) / 2]);
     for (let k = 0; k < 4; k++) {
       const nn = N ? N[k] : n1;
@@ -148,29 +156,33 @@ const World = (() => {
   // ---- 계단 자리와 높이 ----
   const STAIRS = [{ x: 20, door: 8, s: -1 }, { x: 42, door: 30, s: 1 }];
   function stairAt(x, z) { x = rx(x); for (const st of STAIRS) { const u = x - st.x, w = (z - st.door) * st.s; if (u >= 0 && u <= 4 && w >= 0 && w <= 8) return { st, u, w }; } return null; }
-  function height(x, z) { const f = fl(x), s = stairAt(x, z); if (!s) return f * H2; const k = Math.max(0, Math.min(1, (s.w - 2) / 4.2)) * H2 / 2; return f ? H2 - k : k; }
+  // 1층 계단실은 왼쪽(u < 2)이 올라가는 길, 오른쪽이 지하로 내려가는 길
+  function height(x, z) { const f = fl(x), s = stairAt(x, z); if (!s) return BY[f]; const k = Math.max(0, Math.min(1, (s.w - 2) / 4.2)) * H2 / 2; return f === 1 ? H2 - k : f === 2 ? k - H2 : s.u > 2 ? -k : k; }
 
   // ---- 바닥과 천장 ----
   const isHall = r => r && (r.kind === 'hall' || r.kind === 'lobby');
   const open = r => r.kind === 'yard' || r.kind === 'void', WOODEN = ['class', 'art', 'music', 'library', 'computer', 'radio', 'dance', 'av', 'club', 'stage', 'principal', 'counsel'];
-  const wallLayer = id => { const r = ROOMS[id]; if (!r || open(r)) return L.BRICK; if (isHall(r)) return L.HALLWALL; return ['toilet', 'cafe', 'health'].includes(r.kind) ? L.TILE : L.ROOMWALL; };
-  for (const r of ROOMS) {
-    if (r.kind === 'void') continue;
+  const wallLayer = id => { const r = ROOMS[id]; if (!r || open(r) || r.kind === 'base') return L.BRICK; if (isHall(r)) return L.HALLWALL; return ['toilet', 'cafe', 'health'].includes(r.kind) ? L.TILE : L.ROOMWALL; };
+  const paveRoom = r => {
+    if (r.kind === 'void') return;
     const fl = r.kind === 'yard' ? L.DIRT : (WOODEN.includes(r.kind) ? L.WOODFLOOR : r.kind === 'toilet' || r.kind === 'cafe' ? L.TILE : L.TERRAZZO);
-    const g = fl === L.TERRAZZO ? .85 : fl === L.WOODFLOOR ? .4 : fl === L.TILE ? .6 : .05;
+    const deep = r.f === 2 ? .62 : 1, g = fl === L.TERRAZZO ? .85 : fl === L.WOODFLOOR ? .4 : fl === L.TILE ? .6 : .05;
     for (let z = r.z0; z < r.z1; z += 2) for (let x = r.x0; x < r.x1; x += 2) {
-      const X = Math.min(x + 2, r.x1), Z = Math.min(z + 2, r.z1), s = 1 / 3, v = rr(.9, 1.05), st = r.kind === 'stairs';
-      if (!(st && r.f && !(z === 6 || z === 30))) quad([[x, 0, Z], [X, 0, Z], [X, 0, z], [x, 0, z]], [0, 1, 0], [[x * s, Z * s], [X * s, Z * s], [X * s, z * s], [x * s, z * s]], { ...DEF, l: fl, c: fl === L.TILE ? [.5 * v, .54 * v, .52 * v] : [v, v, v], g });
-      if (r.kind !== 'yard' && !(st && !r.f)) {
-        const hole = rnd() < .035, cc = hole ? .3 : rr(.75, 1);
+      const X = Math.min(x + 2, r.x1), Z = Math.min(z + 2, r.z1), s = 1 / 3, v = rr(.9, 1.05) * deep, st = r.kind === 'stairs';
+      if (!(st && r.f < 2 && !(z === 6 || z === 30))) quad([[x, 0, Z], [X, 0, Z], [X, 0, z], [x, 0, z]], [0, 1, 0], [[x * s, Z * s], [X * s, Z * s], [X * s, z * s], [x * s, z * s]], { ...DEF, l: fl, c: fl === L.TILE ? [.5 * v, .54 * v, .52 * v] : [v, v, v], g });
+      if (r.kind !== 'yard' && !(st && r.f !== 1)) {
+        const hole = rnd() < .035, cc = (hole ? .3 : rr(.75, 1)) * deep;
         quad([[x, CEIL, z], [X, CEIL, z], [X, CEIL, Z], [x, CEIL, Z]], [0, -1, 0], [[x / 2, z / 2], [X / 2, z / 2], [X / 2, Z / 2], [x / 2, Z / 2]], { ...DEF, l: L.CEILING, c: [cc, cc, cc], g: 0 });
       }
     }
-  }
+  };
+  // 지하는 따로 정한 난수로 만들어서 1층과 2층의 모습이 바뀌지 않게 함
+  const deepSeed = (n, fn) => { const keep = seed; seed = n; fn(); seed = keep; };
+  OLD.forEach(paveRoom); deepSeed(4001, () => ROOMS.filter(r => r.f === 2).forEach(paveRoom));
   // 지붕 (달빛이 천장 틈으로 새지 않게 두껍게)
-  for (const r of ROOMS) if (!open(r) && !(r.kind === 'stairs' && !r.f)) box(r.x0 - .1, CEIL + .02, r.z0 - .1, r.x1 + .1, CEIL + .43, r.z1 + .1, { l: L.DIRT, s: 1 / 3, skip: 'B' });
+  for (const r of ROOMS) if (!open(r) && !(r.kind === 'stairs' && r.f !== 1)) box(r.x0 - .1, CEIL + .02, r.z0 - .1, r.x1 + .1, CEIL + .43, r.z1 + .1, { l: L.DIRT, s: 1 / 3, skip: 'B' });
   // 바깥 땅
-  for (let x = -24; x < W + 24; x += 8) for (let z = -24; z < H + 24; z += 8) quad([[x, -.12, z + 8], [x + 8, -.12, z + 8], [x + 8, -.12, z], [x, -.12, z]], [0, 1, 0], [[x / 3, z / 3 + 2.66], [x / 3 + 2.66, z / 3 + 2.66], [x / 3 + 2.66, z / 3], [x / 3, z / 3]], { ...DEF, l: L.DIRT, c: [.5, .55, .5], g: 0 });
+  for (let x = -24; x < W + 24; x += 8) for (let z = -24, n; z < H + 24; z += n) { n = z === 32 && x >= 0 && x < W ? 6 : z === 38 ? 2 : 8; if (x >= 0 && x < W && z >= 0 && z < H) continue; quad([[x, -.12, z + n], [x + 8, -.12, z + n], [x + 8, -.12, z], [x, -.12, z]], [0, 1, 0], [[x / 3, (z + n) / 3], [x / 3 + 2.66, (z + n) / 3], [x / 3 + 2.66, z / 3], [x / 3, z / 3]], { ...DEF, l: L.DIRT, c: [.5, .55, .5], g: 0 }); }
 
   // ---- 벽 ----
   const winRooms = ['class', 'lab', 'art', 'music', 'staff', 'computer', 'cafe', 'club', 'council', 'rest', 'stage', 'counsel', 'dance'];
@@ -180,6 +192,7 @@ const World = (() => {
     if (isHall(ra) && isHall(rb)) return 'open';
     const outer = !ra || !rb, r = ra || rb;
     if (outer) {
+      if (r.f === 2) return 'solid';
       if (['toilet', 'stairs', 'radio'].includes(r.kind)) return 'solid';
       if (r.kind === 'lobby') return k === 27 || k === 28 ? 'gate' : k >= 25 && k < 31 ? 'solid' : 'win';
       return 'win';
@@ -249,10 +262,10 @@ const World = (() => {
     if (ed.t !== 'door' && ed.t !== 'gate') { colliders.push(b); footprints.push([...b, 1]); }
     else for (const k of [s, e]) colliders.push(a === 'v' ? [line - .1, k - .06, line + .1, k + .06] : [k - .06, line - .1, k + .06, line + .1]);
   }
-  for (const o of [0, OFF]) { for (let x = 0; x <= W; x++) buildLine('v', x + o, 0, H); for (let z = 0; z <= H; z++) buildLine('h', z, o, W); }
+  const buildFloor = o => { for (let x = 0; x <= W; x++) buildLine('v', x + o, 0, H); for (let z = 0; z <= H; z++) buildLine('h', z, o, W); }; for (const o of [0, OFF]) buildFloor(o); deepSeed(4002, () => buildFloor(2 * OFF));
 
   // ---- 방 이름표 (문 위에 튀어나온 팻말) ----
-  const signNames = ['1반', '2반', '3반', '4반', '과학실', '미술실', '음악실', '도서관', '보건실', '컴퓨터실', '방송실', '교무실', '화장실', '급식실', '계단', '비상구', '5반', '6반', '7반', '8반', '생물실', '무용실', '상담실', '시청각실', '교장실', '창고', '동아리실', '학생회실', '휴게실', '강당', '1층', '2층'];
+  const signNames = ['1반', '2반', '3반', '4반', '과학실', '미술실', '음악실', '도서관', '보건실', '컴퓨터실', '방송실', '교무실', '화장실', '급식실', '계단', '비상구', '5반', '6반', '7반', '8반', '생물실', '무용실', '상담실', '시청각실', '교장실', '창고', '동아리실', '학생회실', '휴게실', '강당', '1층', '2층', '0반', '기계실', '전기실', '체육 창고', '보일러실', '미술 창고', '대피소', '문서고', '샤워실', '급수실', '지하 1층', '관계자 외', '출입 금지', '', '', ''], signLayer = i => i > 31 ? L.SIGN3 : i > 15 ? L.SIGN2 : L.SIGN;
   const signRect = (i, _ = i %= 16) => [(i % 2) / 2, Math.floor(i / 2) / 8, (i % 2) / 2 + .5, Math.floor(i / 2) / 8 + .125];
   const seen = new Set();
   for (const [a, line, s] of DOORS) {
@@ -262,7 +275,7 @@ const World = (() => {
     const x = a === 'v' ? line : s + 2.1, z = a === 'v' ? s + 2.1 : line, ry = a === 'h' ? (hallB ? 0 : Math.PI) : (hallB ? Math.PI / 2 : -Math.PI / 2);
     at(x, z, ry, () => {
       box(-.02, 2.3, T / 2, .02, 2.56, .92, { l: L.WHITE, c: C.white, g: .3 });
-      const r = signRect(i), o = { l: i > 15 ? L.SIGN2 : L.SIGN, g: .3 };
+      const r = signRect(i), o = { l: signLayer(i), g: .3 };
       panel(.022, 2.43, T / 2 + .44, Math.PI / 2, .8, .22, r, o); panel(-.022, 2.43, T / 2 + .44, -Math.PI / 2, .8, .22, r, o);
     });
   }
@@ -286,13 +299,13 @@ const World = (() => {
     box(-.65, 2.93, -.08, .65, CEIL, .08, { l: L.WHITE, c: [.45, .47, .45], g: .3 });
     for (const q of [-.04, .04]) box(-.6, 2.9, q - .015, .6, 2.93, q + .015, { l: L.WHITE, c: [.7, .75, .72], g: .5, e: lit === 3 ? 3 : lit ? 2 : 0 });
   });
-  function classroom(bx, bz, ry, layer, half, mode) {
+  function classroom(bx, bz, ry, layer, half, mode) { // bare: 의자가 따로 움직이는 교실
     at(bx, bz, ry, () => {
       board(layer, half);
       at(0, 1.1, 0, () => { box(-.45, 0, -.25, .45, 1, .25, { ...wood, c: [.6, .42, .28] }); box(-.5, 1, -.3, .5, 1.04, .3, wood); block(-.5, -.3, .5, .3); });
       for (let r = 0; r < 5; r++) for (let c = 0; c < 4; c++) {
         const odd = rnd(), x = (c - 1.5) * 1.62, z = 2.7 + r * 1.28;
-        if (mode === 'one' && !(r === 2 && c === 1)) continue;
+        if (mode === 'one' && !(r === 2 && c === 1)) continue; if (mode === 'bare') continue;
         at(x + rr(-.08, .08), z, rr(-.09, .09) + (odd < .06 ? rr(-.7, .7) : 0), () => {
           desk(); block(-.33, -.23, .33, .23, .7);
           if (mode === 'up') at(0, .1, Math.PI, () => { box(-.19, .74, -.19, .19, .77, .19, wood); box(-.19, .4, .19, .19, .6, .22, wood); for (const q of [-.17, .17]) { box(q - .013, .77, -.18, q + .013, 1.18, -.155, metal); box(q - .013, .4, .155, q + .013, 1.18, .18, metal); } });
@@ -330,7 +343,7 @@ const World = (() => {
     for (const sx of [-.7, .1, .9]) for (const sz of [-1, 1]) if (rnd() < .75) at(sx, sz * .85, 0, () => { cyl([0, 0, 0], [0, .48, 0], .02, .02, 6, metal); lathe([[.16, .48], [.16, .52], [.001, .521]], 10, wood); lathe([[.15, 0], [.14, .02], [.001, .021]], 10, metal); block(-.13, -.13, .13, .13, .5); });
   });
   at(35.55, 4, 0, () => { shelf(.6, 2, 4.4, { l: L.METAL, c: C.cream, g: .3 }); for (let y = 0; y < 3; y++) for (let k = 0; k < 11; k++) if (rnd() < .8) { const g = rnd(); lathe([[.05, .5 + y * .45], [.05, .68 + y * .45], [.03, .7 + y * .45]], 8, { c: g < .4 ? [.4, .3, .08] : g < .7 ? [.12, .3, .16] : [.3, .12, .1], g: 1 }, -.36, -2 + k * .4); } });
-  at(34.9, 7.2, -2.3, () => { box(-.25, 0, -.25, .25, .08, .25, { c: C.dark }); at(0, 0, 0, () => body([.62, .5, .42], [.45, .13, .1]), .08); block(-.25, -.25, .25, .25); });
+  at(34.9, 7.2, -2.3, () => { box(-.25, 0, -.25, .25, .08, .25, { c: C.dark }); if (!o) at(0, 0, 0, () => body([.62, .5, .42], [.45, .13, .1]), .08); block(-.25, -.25, .25, .25); });
   });
 
   // 미술실
@@ -348,17 +361,22 @@ const World = (() => {
 
   // 계단: 왼쪽으로 올라가 계단참에서 돌아 오른쪽으로 올라감. w는 문에서 들어온 깊이, u는 왼쪽 벽에서의 거리
   for (const st of STAIRS) {
-    const zz = w => st.door + st.s * w, B = (u0, y0, w0, u1, y1, w1, o) => box(st.x + u0, y0, Math.min(zz(w0), zz(w1)), st.x + u1, y1, Math.max(zz(w0), zz(w1)), o), stone = { l: L.TERRAZZO, s: 1 / 3, c: [.85, .85, .85], g: .4 }, nose = { c: [.5, .42, .12], g: .3 }, rail = { l: L.METAL, c: C.mint, g: .4 };
-    for (let k = 0; k < 10; k++) { const w = 2 + k * .42, h = (k + 1) * .1725; B(0, 0, w, 2, h, w + .43, stone); B(0, h - .012, w - .012, 2, h + .004, w + .05, nose); const v = 6.2 - k * .42, g = 1.725 + h; B(2, 0, v, 4, g, v - .43, { ...stone, ls: [L.HALLWALL, L.HALLWALL, L.HALLWALL, L.HALLWALL, L.TERRAZZO, L.TERRAZZO] }); B(2, g - .012, v + .012, 4, g + .004, v - .05, nose); }
-    B(0, 0, 6.2, 4, 1.725, 8, stone);
+    const zz = w => st.door + st.s * w, B = (u0, y0, w0, u1, y1, w1, o) => box(st.x + u0, y0, Math.min(zz(w0), zz(w1)), st.x + u1, y1, Math.max(zz(w0), zz(w1)), o), stone0 = { l: L.TERRAZZO, s: 1 / 3, c: [.85, .85, .85], g: .4 }, stone = stone0, dim = { ...stone0, c: [.55, .55, .55] }, nose = { c: [.5, .42, .12], g: .3 }, rail = { l: L.METAL, c: C.mint, g: .4 };
+    for (let k = 0; k < 10; k++) { const w = 2 + k * .42, h = (k + 1) * .1725; B(0, h - .32, w, 2, h, w + .43, stone); B(0, h - .012, w - .012, 2, h + .004, w + .05, nose); const v = 6.2 - k * .42, g = 1.725 + h; B(2, g - .32, v, 4, g, v - .43, stone); B(2, g - .012, v + .012, 4, g + .004, v - .05, nose);
+      // 지하로 내려가는 계단
+      B(2, -h - .32, w, 4, -h, w + .43, dim); B(2, -h - .012, w - .012, 4, -h + .004, w + .05, nose); const d = -1.725 - h; if (k < 9) { B(0, d - .32, v, 2, d, v - .43, dim); B(0, d - .012, v + .012, 2, d + .004, v - .05, nose); } }
+    B(0, 1.42, 6.2, 4, 1.725, 8, stone); B(0, -2.03, 6.2, 4, -1.725, 8, dim);
+    B(0, -.45, 0, 4, -.02, 2, { l: L.CEILING, s: .5, c: [.6, .6, .6], g: 0 }); // 1층 바닥 밑
     B(0, 3, 0, 4, 3.43, 2, { l: L.CEILING, s: .5, c: [.9, .9, .9], g: 0 }); // 2층 바닥
-    for (const [a, b, c, d] of [[-.08, 0, .08, 8], [3.92, 0, 4.08, 8], [0, 7.92, 4, 8.08]]) B(a, 2.98, b, c, 3.47, d, { l: L.HALLWALL, s: 1 / 3, c: [.8, .8, .8] });
+    for (const [a, b, c, d] of [[-.08, 0, .08, 8], [3.92, 0, 4.08, 8], [0, 7.92, 4, 8.08]]) { B(a, 2.98, b, c, 3.47, d, { l: L.HALLWALL, s: 1 / 3, c: [.8, .8, .8] }); B(a, -.47, b, c, .01, d, { l: L.HALLWALL, s: 1 / 3, c: [.5, .5, .5] }); }
     // 난간
     for (let k = 0; k <= 8; k++) B(k * .25, 3.45, 2, k * .25 + .025, 4.4, 2.025, rail); B(0, 4.38, 1.98, 2.03, 4.44, 2.05, rail);
     for (let k = 0; k <= 7; k++) { const w = 2.1 + k * .56, y = 3.45 - (w - 2) / 4.2 * 1.725; B(1.98, y, w, 2.01, y + .92, w + .03, rail); } cyl([st.x + 1.99, 4.4, zz(2)], [st.x + 1.99, 2.66, zz(6.2)], .035, .035, 6, rail);
-    const c0 = [st.x + 1.97, Math.min(zz(2), zz(6.2)), st.x + 4, Math.max(zz(2), zz(6.2))], c1 = [st.x + OFF, c0[1], st.x + 2.03 + OFF, c0[3]]; colliders.push(c0, c1); footprints.push([...c0, 1]); tall.push(c0, c1);
+    // 올라가는 길과 내려가는 길 사이의 난간
+    for (let k = 0; k <= 7; k++) { const w = 2.1 + k * .56, y = (w - 2) / 4.2 * 1.725; B(1.98, -y - .3, w, 2.01, y + .92, w + .03, rail); B(1.98, -3.45 + y, w, 2.01, -3.45 + y + .92, w + .03, rail); } for (const y of [0, -3.45]) cyl([st.x + 1.99, y + .94, zz(2)], [st.x + 1.99, y + 2.66, zz(6.2)], .035, .035, 6, rail);
+    const lo = Math.min(zz(2), zz(6.2)), hi = Math.max(zz(2), zz(6.2)), c0 = [st.x + 1.96, lo, st.x + 2.04, hi], c1 = [st.x + OFF, lo, st.x + 2.03 + OFF, hi], c2 = [st.x + 1.97 + 2 * OFF, lo, st.x + 4 + 2 * OFF, hi]; colliders.push(c0, c1, c2); tall.push(c1, c2);
     // 층수 표시
-    for (const [n, y, x] of [[30, 1.9, 2.6], [31, 5.35, 2.6]]) panel(st.x + x, y, zz(n === 30 ? 2 : 7.9) + (n === 30 ? -st.s : -st.s) * .01, st.s > 0 ? Math.PI : 0, 1, .28, signRect(n), { l: L.SIGN2, g: .2 });
+    for (const [n, y, x, w] of [[31, 5.35, 2.6, 7.9], [31, 2.72, 1, 1.9], [42, 2.72, 3, 1.9], [30, -.73, 1, 1.9], [42, -1, 1.4, 7.9]]) { if (w < 7) B(x - .52, y - .16, w, x + .52, y + .16, w + .03, { c: C.dark }); panel(st.x + x, y, zz(w) - st.s * .012, st.s > 0 ? Math.PI : 0, 1, .28, signRect(n), { l: signLayer(n), g: .2 }); }
   }
 
   // 도서관
@@ -539,6 +557,66 @@ const World = (() => {
   { const [N, W2, C2, E2, S2] = halls2(); hydrant(OFF + 15.5, 11 - T / 2, Math.PI, N); hydrant(OFF + 13 - T / 2, 22, -Math.PI / 2, W2); hydrant(OFF + 25 + T / 2, 14, Math.PI / 2, C2); hydrant(OFF + 46 - T / 2, 12.6, -Math.PI / 2, E2); hydrant(OFF + 22.6, 30 - T / 2, Math.PI, S2); }
   notice(OFF + 20.5, 11 - T / 2, Math.PI, 1); notice(OFF + 13 - T / 2, 18.6, -Math.PI / 2, 2); notice(OFF + 25 + T / 2, 18, Math.PI / 2, 0); notice(OFF + 16, 27 + T / 2, 0, 3); at(OFF + 34, 9.4, .7, () => { chair(); block(-.19, -.19, .19, .19, .6); }); at(OFF + 44.2, 24, 2.6, () => { chair(); block(-.19, -.19, .19, .19, .6); });
 
+  // ---- 지하 1층 ---- 불빛이 하나도 없음
+  deepSeed(4003, () => { const iron = { l: L.METAL, c: [.42, .36, .3], g: .35 }, pipe = { l: L.METAL, c: [.5, .42, .34], g: .4 }, conc = { l: L.DIRT, c: [.7, .7, .68], g: .1 };
+    classroom(2 * OFF + 30 - T / 2, 34, -Math.PI / 2, L.BOARD2, 1, 'bare');
+    at(2 * OFF, 0, 0, () => {
+      const run = (a, b, r = .07) => { cyl(a, b, r, r, 8, pipe); const n = Math.floor(Math.hypot(b[0] - a[0], b[2] - a[2]) / 2.4); for (let k = 1; k < n; k++) { const q = k / n, p = a.map((v, i) => v + (b[i] - v) * q), h = Math.abs(b[0] - a[0]) > .1; cyl([p[0] - (h ? .03 : 0), p[1], p[2] - (h ? 0 : .03)], [p[0] + (h ? .03 : 0), p[1], p[2] + (h ? 0 : .03)], r * 1.35, r * 1.35, 8, iron); } };
+      // 복도 천장을 따라가는 배관
+      for (const [y, z, r] of [[2.72, 8.35, .1], [2.5, 8.28, .06], [2.8, 10.7, .07]]) run([10.1, y, z], [45.9, y, z], r); for (const [y, z, r] of [[2.72, 29.6, .1], [2.8, 27.3, .06]]) run([10.1, y, z], [45.9, y, z], r); run([28.35, 2.7, 11], [28.35, 2.7, 27], .08); run([30.7, 2.8, 11], [30.7, 2.8, 27], .05);
+      for (const [x, z] of [[17.5, 8.35], [37, 8.35], [18.5, 29.6], [39.4, 29.6]]) cyl([x, 0, z], [x, 2.7, z], .05, .05, 7, pipe);
+      // 기계실: 펌프 두 대
+      for (const x of [12.6, 17.2]) at(x, 2.6, 0, () => { box(-1, 0, -.7, 1, .25, .7, conc); cyl([-.8, .75, 0], [.35, .75, 0], .42, .42, 14, iron); cyl([.35, .75, 0], [.8, .75, 0], .2, .2, 10, pipe); cyl([.8, .75, 0], [.86, .75, 0], .34, .34, 12, iron); cyl([0, 1.1, 0], [0, 2.9, 0], .09, .09, 8, pipe); block(-1, -.7, 1, .7); });
+      at(10.5, 5.5, Math.PI / 2, () => shelf(2, .9, .5, iron)); at(19.4, 6, -Math.PI / 2, () => shelf(1.6, 1.9, .5, iron));
+      // 전기실: 꺼진 배전반이 줄지어 있음
+      for (let k = 0; k < 6; k++) at(25.2 + k * 1.05, .55, 0, () => { box(-.5, 0, -.35, .5, 2.1, .35, { l: L.METAL, c: C.mint, g: .35 }); box(-.32, 1.4, .35, .32, 1.8, .37, { c: C.black, g: .9 }); box(.34, .9, .35, .38, 1.15, .4, { c: C.black }); block(-.5, -.35, .5, .35); });
+      for (let k = 0; k < 3; k++) at(33.4, 2.6 + k * 1.05, -Math.PI / 2, () => { box(-.5, 0, -.35, .5, 2.1, .35, { l: L.METAL, c: C.mint, g: .35 }); block(-.5, -.35, .5, .35); }); at(27, 4.6, .15, () => { desk(); block(-.33, -.23, .33, .23); }); at(27.1, 5.4, 2.8, chair);
+      // 체육 창고: 뜀틀, 매트, 허들
+      for (const [x, z, n] of [[36, 1.6, 5], [38.2, 1.4, 3]]) at(x, z, 0, () => { for (let k = 0; k < n; k++) box(-.7 + k * .035, k * .2, -.42 + k * .03, .7 - k * .035, k * .2 + .19, .42 - k * .03, { ...wood, c: [.7, .55, .38] }); box(-.52, n * .2, -.28, .52, n * .2 + .09, .28, { c: [.5, .48, .42] }); block(-.7, -.42, .7, .42); });
+      at(43.8, 1.8, 0, () => { for (let k = 0; k < 5; k++) box(-1.4 + rr(-.06, .06), k * .13, -.9 + rr(-.05, .05), 1.4, k * .13 + .12, .9, { c: k % 2 ? [.12, .2, .32] : [.14, .24, .38], g: .1 }); block(-1.45, -.95, 1.45, .95); });
+      for (let k = 0; k < 4; k++) at(35.2 + k * .5, 6.6, 0, () => { box(-.02, .72, -.5, .02, .8, .5, { c: [.7, .7, .65] }); for (const z of [-.46, .46]) box(-.02, 0, z - .02, .02, .74, z + .02, metal); box(-.02, 0, -.48, .36, .04, -.44, metal); box(-.02, 0, .44, .36, .04, .48, metal); block(-.05, -.5, .05, .5, .5); }); at(45.3, 5.6, -Math.PI / 2, () => shelf(2.2, 1.8, .6, iron));
+      // 보일러실: 커다란 보일러와 석탄
+      for (const x of [20.6, 24.6]) at(x, 14.6, 0, () => { box(-1.35, 0, -1.35, 1.35, .2, 1.35, conc); lathe([[1.2, .2], [1.2, 2.1], [.9, 2.45], [.3, 2.55], [.3, 3]], 18, iron); for (const y of [.55, 1.2, 1.85]) lathe([[1.22, y], [1.25, y + .04], [1.22, y + .08]], 18, pipe); box(-.34, .5, 1.14, .34, 1.1, 1.26, { c: C.black, g: .3 }); box(-.28, .56, 1.26, .28, 1.04, 1.28, iron); cyl([.5, 1.5, 1.05], [.5, 1.5, 1.24], .09, .09, 10, { c: C.white, g: 1 }); block(-1.3, -1.3, 1.3, 1.3); });
+      run([13, 2.7, 12.2], [27.9, 2.7, 12.2], .12); run([20.6, 2.75, 11.2], [20.6, 2.75, 18.8], .1); at(12, 17.4, 0, () => { for (let k = 0; k < 46; k++) { const a = rr(0, 6.28), d = rr(0, 1.1), s = rr(.1, .26); at(Math.cos(a) * d, Math.sin(a) * d * .8, a, () => box(-s, 0, -s, s, s * rr(.8, 1.5) + (1.1 - d) * .55, s, { l: L.DIRT, c: [.1, .1, .11], g: .3 })); } block(-1.1, -.95, 1.1, .95); });
+      at(16.4, 18.5, 0, () => shelf(2.4, .85, .55, iron));
+      // 미술 창고: 천을 덮은 것들과 석고상
+      for (const [x, z, h, w] of [[12, 21, 1.5, .6], [14.3, 20.4, 1.1, .8], [11.6, 25.4, 1.7, .55], [21.4, 20.3, 1.35, .7], [25.6, 25.9, 1.6, .6]]) at(x, z, rr(0, 6), () => { lathe([[w * .95, 0], [w * .82, .25], [w * .72, h * .6], [w * .5, h * .86], [w * .2, h], [.001, h + .02]], 13, { l: L.DIRT, c: [1.25, 1.22, 1.15], g: .02 }); block(-w * .7, -w * .7, w * .7, w * .7); });
+      at(17.6, 19.45, 0, () => { shelf(3.6, .9, .55, { ...wood, c: [.4, .3, .22] }); for (let k = 0; k < 4; k++) at(-1.4 + k * .92, 0, rr(-.6, .6), () => { lathe([[.14, .9], [.12, .96], [.17, 1.05], [.05, 1.17], [.05, 1.22]], 10, { c: C.white }); ball(0, 1.33, .01, .09, { c: C.white }, 1.3); }); }); at(27.4, 20.6, -Math.PI / 2, () => shelf(1.8, 1.9, .5, { ...wood, c: [.4, .3, .22] }));
+      // 대피소: 이층 침대와 방독면 상자
+      for (let k = 0; k < 4; k++) at(34.6 + k * 2.9, 12.3, 0, () => { for (const y of [.35, 1.35]) { box(-.95, y, -.42, .95, y + .06, .42, iron); box(-.92, y + .06, -.4, .92, y + .16, .4, { c: [.3, .33, .28], g: .05 }); } for (const x of [-.95, .95]) for (const z of [-.42, .42]) box(x - .025, 0, z - .025, x + .025, 1.8, z + .025, iron); block(-1, -.46, 1, .46); });
+      at(38.4, 16.2, 0, () => table(2.2, .9, .74)); for (const [x, z, a] of [[37.8, 17, 2.9], [39, 15.4, .2]]) at(x, z, a, () => { chair(); block(-.18, -.18, .18, .18, .4); }); at(45.5, 16.6, -Math.PI / 2, () => shelf(2.4, 1.05, .5, { ...wood, c: [.38, .4, .3] })); crate(32, 18.2, .2, .65, 2); crate(32.8, 18.3, -.1, .6, 1); crate(43, 18.3, .1, .62, 1);
+      // 문서고: 빽빽한 책장
+      for (let r = 0; r < 4; r++) for (const x of [35.2, 40.4]) at(x, 20.4 + r * 1.6, 0, () => { const w = 3.4; box(-w / 2, 0, -.24, w / 2, 2.3, .24, { ...iron, c: [.3, .32, .3] }); for (const a of [0, Math.PI]) panel(0, 1.15, a ? -.242 : .242, a, w - .08, 2.2, [r * .21, 0, r * .21 + 1.6, 1], { l: L.BOOKS, g: .05, c: [.8, .75, .65] }); block(-w / 2, -.24, w / 2, .24); });
+      at(44.4, 25.8, 0, () => table(1.5, .7, .76)); at(44.4, 25.1, .3, chair); for (let k = 0; k < 22; k++) paper(rr(32, 45.4), rr(19.6, 26.6));
+      // 샤워실: 칸막이와 배수구
+      for (let k = 0; k < 5; k++) { const z = 31.6 + k * 1.3; box(10.1, .15, z - .02, 11.8, 2, z + .02, { c: [.42, .5, .5], g: .3 }); block(10.1, z - .04, 11.8, z + .04); if (k < 4) { cyl([10.2, 2.15, z + .65], [10.6, 2.15, z + .65], .02, .02, 6, metal); lathe([[.02, 2.12], [.09, 2.06], [.001, 2.055]], 10, metal, 10.6, z + .65); lathe([[.12, .004], [.001, .006]], 12, { c: C.black, g: .6 }, 11, z + .65); } }
+      at(19.5, 34.4, -Math.PI / 2, () => { shelf(3.4, .45, .42, { ...wood, c: [.42, .36, .28] }); }); at(15.6, 37.5, 0, () => shelf(2.6, 1.9, .5, { l: L.METAL, c: C.mint, g: .35 }));
+      // 급수실: 물탱크 두 개
+      for (const x of [33.2, 38]) at(x, 35.2, 0, () => { box(-1.7, 0, -1.2, 1.7, .22, 1.2, conc); box(-1.6, .22, -1.1, 1.6, 2.15, 1.1, { l: L.METAL, c: [.32, .42, .48], g: .4 }); for (const y of [.86, 1.5]) box(-1.63, y, -1.13, 1.63, y + .06, 1.13, iron); box(.7, .3, 1.1, .74, 2.1, 1.14, metal); box(1.1, .3, 1.1, 1.14, 2.1, 1.14, metal); for (let k = 0; k < 6; k++) box(.74, .45 + k * .3, 1.1, 1.1, .48 + k * .3, 1.14, metal); cyl([-.9, 2.15, 0], [-.9, 3, 0], .08, .08, 8, pipe); block(-1.7, -1.2, 1.7, 1.2); });
+      at(41.4, 32, -Math.PI / 2, () => shelf(1.6, .9, .5, iron)); crate(30.8, 37.3, .2, .6, 2);
+      // 복도의 물건
+      at(22.6, 9.9, 1.1, () => { chair(); block(-.19, -.19, .19, .19, .6); }); crate(45.2, 10.4, .3, .6, 2); crate(10.7, 28.3, -.2, .62, 1); at(34.6, 28.6, 2.4, () => { chair(); block(-.19, -.19, .19, .19, .6); });
+      for (let k = 0; k < 26; k++) { const n = k % 2 ? 27 : 8; paper(rr(11, 45), rr(n + .4, n + 2.6)); }
+      box(23.92, 1.5, 2.2, 24.0, 1.9, 3.2, { c: C.black }); });
+    // 문 옆의 경고 팻말
+    for (const [x, z, a, i] of [[2 * OFF + 13.2, 8 + T / 2 + .012, 0, 43], [2 * OFF + 27.2, 8 + T / 2 + .012, 0, 44]]) panel(x, 1.75, z, a, .9, .24, signRect(i), { l: L.SIGN3, g: .2 });
+    out = clear; for (let k = 0; k < 34; k++) { const r = ROOMS.filter(e => e.f === 2 && e.kind !== 'stairs')[Math.floor(rnd() * 13)], q = rr(1, 2.8); flat(rr(r.x0 + 1, r.x1 - 1), .006 + k * .0002, rr(r.z0 + 1, r.z1 - 1), rr(0, 6), q, q * rr(.6, 1), [.52, .02, .98, .48], { l: L.DECAL, c: [.03, .035, .035], g: 1, a: .85 }); }
+    for (let k = 0; k < 9; k++) { const x = 2 * OFF + 28 + T / 2 + .012; panel(x, 1.1 + Math.sin(k * 1.3) * .35, 13 + k * .5 + (k > 3 ? 4 : 0), Math.PI / 2, .24, .24, [.76 + (k % 2) * .12, .52, .87 + (k % 2) * .12, .74], { l: L.DECAL, c: [.03, .025, .02], a: .75 }); } out = solid;
+  });
+
+  // 0반의 의자. 자리는 그대로이고 방향만 바뀜
+  const CHAIRS = []; for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) { const x = 2 * OFF + 22 + r * 1.9, z = 31.9 + k * 1.5; CHAIRS.push([x, z]); at(x, z, 0, () => block(-.18, -.18, .18, .18, .4)); }
+  // ---- 기믹에 쓰는 것들 ---- 움직임은 gimmick.js에 있음
+  { const plain = { l: L.DIRT, c: [1.25, 1.18, 1.08], g: .35 }, figure = (o, p, face) => { for (const x of [-.09, .09]) cyl([x, 0, 0], [x * .9, .85, 0], .055, .085, 8, o); lathe([[.12, .8], [.16, .92], [.135, 1.08], [.18, 1.32], [.15, 1.44], [.05, 1.48], [.05, 1.55]], 12, p); for (const x of [-1, 1]) { cyl([x * .2, 1.4, 0], [x * .25, 1.1, .03], .045, .038, 7, o); cyl([x * .25, 1.1, .03], [x * .24, .8, .12], .038, .03, 7, o); ball(x * .24, .77, .13, .04, o); } };
+    out = part.man; figure(plain, plain); out = part.manHead; ball(0, .11, 0, .108, plain, 1.28); lathe([[.045, -.06], [.045, .02]], 8, plain); // 얼굴이 없음
+    const s1 = { c: [.62, .5, .42], g: .5 }, s2 = { c: [.45, .13, .1], g: .5 }; out = part.doll; figure(s1, s2); out = part.dollHead; ball(0, .11, 0, .105, s1, 1.25); for (const x of [-.038, .038]) { ball(x, .13, .088, .02, { c: C.white, g: 1 }); ball(x, .13, .105, .009, { c: C.black, g: 1 }); } for (let k = 0; k < 7; k++) box(-.036 + k * .0105, .035, .09, -.028 + k * .0105, .055, .1, { c: [.85, .82, .7] });
+    out = part.eye; ball(0, 0, 0, 1, { l: L.WHITE, c: [.95, .92, .84], g: 1, e: .12 }); ball(0, 0, .62, .52, { l: L.DIRT, c: [.004, .004, .004], g: 1 });
+    out = part.chairM; chair(); out = part.ball; ball(0, .12, 0, .12, { l: L.DIRT, c: [1.1, .42, .16], g: .3 }); for (const a of [0, Math.PI / 2]) at(0, 0, a, () => lathe([[.1215, .117], [.1215, .123]], 16, { c: C.black }));
+    out = part.dark; panel(0, .9, 0, 0, .74, 1.68, [0, 0, .1, .1], { l: L.WHITE, c: [.006, .006, .007] });
+    out = part.door; box(0, .06, -.012, .74, 1.74, .012, { l: L.METAL, c: C.mint, g: .4 }); for (let k = 0; k < 4; k++) box(.2, 1.45 + k * .05, .012, .54, 1.47 + k * .05, .016, { c: C.black }); box(.64, .85, .012, .68, 1, .03, metal);
+    const cellOf = i => [(i % 2) * .5, Math.floor(i / 2) / 8, (i % 2) * .5 + .5, Math.floor(i / 2) / 8 + .125]; for (let k = 0; k < 2; k++) { out = part['foot' + k]; const q = [k * .125, .75, k * .125 + .125, 1]; flat(0, .013, 0, 0, .19, .38, q, { l: L.NOTE, c: [.012, .016, .018], g: 1, a: .9 }); }
+    for (let k = 0; k < 10; k++) { out = part['note' + k]; panel(0, 0, 0, 0, 1.9, .475, cellOf(k), { l: L.NOTE, c: [.05, .06, .1], g: .1, a: .95 }); } out = solid; }
+
   // 책 읽는 소녀상: 받침은 고정, 몸은 따로 움직임
   const STATUE = { x: 38.2, z: 19.8 };
   at(STATUE.x, STATUE.z, 0, () => { box(-.5, 0, -.5, .5, .25, .5, { l: L.BRICK, c: [.7, .7, .7] }); box(-.38, .25, -.38, .38, .95, .38, { l: L.DIRT, c: [1.1, 1.1, 1.1] }); block(-.5, -.5, .5, .5); });
@@ -554,7 +632,7 @@ const World = (() => {
   out = solid;
 
   // ---- 복도 ----
-  for (const r of ROOMS) if (r.kind === 'hall') {
+  for (const r of OLD) if (r.kind === 'hall') {
     const horiz = r.x1 - r.x0 > 5, n = horiz ? (r.x1 - r.x0) / 4 : (r.z1 - r.z0) / 4;
     for (let k = 0; k < n; k++) horiz ? tube(r.x0 + 2 + k * 4, r.z0 + 1.5, false, r.name === '남쪽 복도' && k === 11) : tube(r.x0 + 1.5, r.z0 + 2 + k * 4, true, false);
   } else if (!['yard', 'stairs', 'void'].includes(r.kind)) for (let z = r.z0 + 2; z < r.z1; z += 4) for (let x = r.x0 + 2.5; x < r.x1 - 1; x += 3.5) tube(x, z, false, r.kind === 'lobby' ? 3 : false);
@@ -567,7 +645,7 @@ const World = (() => {
   // 복도 한가운데 놓인 의자, 흩어진 종이, 사물함
   at(34.5, 9.6, -Math.PI / 2 + .12, () => { chair(); block(-.19, -.19, .19, .19, .6); });
   at(26.4, 24.6, .3, () => { chair(); block(-.19, -.19, .19, .19, .6); });
-  const halls = ROOMS.filter(r => r.kind === 'hall');
+  const halls = OLD.filter(r => r.kind === 'hall');
   for (let k = 0; k < 130; k++) { const r = halls[Math.floor(rnd() * halls.length)]; paper(rr(r.x0 + .4, r.x1 - .4), rr(r.z0 + .3, r.z1 - .3)); }
   at(13.4, 27.35, 0, () => shelf(1.6, 1.8, .4, { l: L.METAL, c: C.mint, g: .4, s: 1.2 })); at(55.6, 9.5, 0, () => shelf(.45, 1.1, 1.4, { l: L.METAL, c: C.mint, g: .4 }));
   // 손자국과 얼룩
@@ -576,7 +654,7 @@ const World = (() => {
   for (let k = 0; k < 7; k++) hand(30.4 + k * .62 + rr(-.1, .1), 1.5 + Math.sin(k) * .3, 11 - .03, Math.PI, k);
   for (let k = 0; k < 5; k++) hand(25 + T / 2 + .012, 1.2 + k * .22, 20 + k * .16, Math.PI / 2, k);
   hand(10 - T / 2 - .06, 1.9, 5.7, -Math.PI / 2, 0); hand(43 - .03, 1.45, 14.6, -Math.PI / 2, 1); hand(43 - .03, 1.5, 14.95, -Math.PI / 2, 0);
-  for (let k = 0; k < 52; k++) { const r = ROOMS[Math.floor(rnd() * ROOMS.length)]; if (open(r) || r.kind === 'stairs') continue; const q = rr(.8, 2.4); flat(rr(r.x0 + 1, r.x1 - 1), .006 + k * .0002, rr(r.z0 + 1, r.z1 - 1), rr(0, 6), q, q * rr(.6, 1), [.52, .02, .98, .48], { l: L.DECAL, c: [.03, .035, .03], g: 1, a: .8 }); }
+  for (let k = 0; k < 52; k++) { const r = OLD[Math.floor(rnd() * OLD.length)]; if (open(r) || r.kind === 'stairs') continue; const q = rr(.8, 2.4); flat(rr(r.x0 + 1, r.x1 - 1), .006 + k * .0002, rr(r.z0 + 1, r.z1 - 1), rr(0, 6), q, q * rr(.6, 1), [.52, .02, .98, .48], { l: L.DECAL, c: [.03, .035, .03], g: 1, a: .8 }); }
   out = solid;
   // 바깥의 나무와 담
   for (let k = 0; k < 22; k++) { const a = k / 22 * 6.283, x = 28 + Math.cos(a) * 42 + rr(-3, 3), z = 19 + Math.sin(a) * 32 + rr(-2, 2); branch([x, -.1, z], [0, 1, 0], rr(1.6, 2.6), .2, 3); }
@@ -600,13 +678,13 @@ const World = (() => {
     return [x, z];
   }
   // 계단참 가운데를 넘으면 다른 층으로 넘어감
-  const cross = (x, z) => { const s = stairAt(x, z); if (!s || s.w < 6) return x; if (!fl(x) && s.u > 2.05) return x + OFF; if (fl(x) && s.u < 1.95) return x - OFF; return x; };
-  function move(x, z, dx, dz, r, gate) { const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / (r * .5))); for (let k = 0; k < n; k++) { [x, z] = collide(x + dx / n, z + dz / n, r, gate); x = cross(x, z); } return [x, z]; }
+  const cross = (px, x, z) => { const s = stairAt(x, z); if (!s || s.w < 6 || Math.abs(x - px) > 2) return x; const was = rx(px) - s.st.x > 2, is = s.u > 2; if (was === is) return x; const f = fl(x); return f === 0 ? x + (is ? 1 : 2) * OFF : x - f * OFF; };
+  function move(x, z, dx, dz, r, gate) { const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / (r * .5))); for (let k = 0; k < n; k++) { const px = x; [x, z] = collide(x + dx / n, z + dz / n, r, gate); x = cross(px, x, z); } return [x, z]; }
   // 층이 다르면 계단까지 돌아가는 만큼 멀다고 봄
-  const dist = (x0, z0, x1, z1) => Math.hypot(rx(x0) - rx(x1), z0 - z1) + (fl(x0) === fl(x1) ? 0 : 15);
+  const dist = (x0, z0, x1, z1) => Math.hypot(rx(x0) - rx(x1), z0 - z1) + (fl(x0) === fl(x1) ? 0 : fl(x0) && fl(x1) ? 30 : 15);
 
   // 두 지점 사이에 벽이 몇 개 있는지: solid는 안 보이는 벽, win은 창문
-  const CODE = { solid: 1, win: 2, door: 3, gate: 4 }, VE = [0, 1].map(() => new Uint8Array((W + 1) * H)), HE = [0, 1].map(() => new Uint8Array((H + 1) * W));
+  const CODE = { solid: 1, win: 2, door: 3, gate: 4 }, VE = [0, 1, 2].map(() => new Uint8Array((W + 1) * H)), HE = [0, 1, 2].map(() => new Uint8Array((H + 1) * W));
   for (const [k, t] of edges) { const [l, c] = k.slice(1).split(':').map(Number); if (k[0] === 'v') VE[fl(l)][rx(l) * H + c] = CODE[t]; else HE[fl(c)][l * W + rx(c)] = CODE[t]; }
   function sight(x0, z0, x1, z1) {
     const r = { solid: 0, win: 0 }, f = fl(x0); if (f !== fl(x1)) { r.solid = 2; return r; } x0 = rx(x0); x1 = rx(x1); const dx = x1 - x0, dz = z1 - z0, V = VE[f], Q = HE[f];
@@ -619,7 +697,8 @@ const World = (() => {
   const surface = (x, z) => { const r = roomAt(x, z), k = r ? r.kind : 'yard'; return k === 'yard' ? 'dirt' : WOODEN.includes(k) ? 'wood' : k === 'toilet' || k === 'cafe' ? 'tile' : 'stone'; };
   // 퓨즈가 놓일 수 있는 자리 [x, 높이, z]
   const SPOTS = [[8.82, 1.04, 4], [11.18, 1.04, 4], [5, 1.04, 17.82], [5, 1.04, 20.18], [28.95, .87, 2.55], [32.15, .87, 5.75], [41, .9, .4], [47.6, 1.2, 2.6], [23.2, 1.05, 25.8], [16, .75, 23], [21, .75, 23], [48.5, .74, 18.2], [54.4, .62, 17.6], [49.65, .74, 21.1], [52.75, .74, 23.1], [4.2, .78, 36.9], [8.7, .42, 35.4], [16.52, .74, 33.15], [16, .82, 37.55], [34.4, .85, 33.3], [48.4, .74, 34.6], [52.3, .95, 37.1], [30, .45, 25.4], [40.6, .45, 12.3], [21.4, .01, 6.7],
-    ...[[8.82, 1.04, 4], [11.18, 1.04, 4], [5, 1.04, 17.82], [5, 1.04, 20.18], [28.95, .87, 2.55], [32.15, .87, 5.75], [44.9, .8, 1.2], [52.2, .4, 3.2], [48, .76, 6.6], [19, .95, 12.2], [51.6, .8, 16.4], [54.8, .9, 23], [48.2, .8, 21.6], [5, .74, 34], [1.1, .8, 37.3], [17.9, .75, 34.6], [20.6, .9, 37.4], [28, .42, 34.4], [32.8, .9, 37.2], [34.4, .85, 33.3], [53.9, .5, 34], [47.4, .75, 37.2]].map(([x, y, z]) => [x + OFF, y, z])];
+    ...[[8.82, 1.04, 4], [11.18, 1.04, 4], [5, 1.04, 17.82], [5, 1.04, 20.18], [28.95, .87, 2.55], [32.15, .87, 5.75], [44.9, .8, 1.2], [52.2, .4, 3.2], [48, .76, 6.6], [19, .95, 12.2], [51.6, .8, 16.4], [54.8, .9, 23], [48.2, .8, 21.6], [5, .74, 34], [1.1, .8, 37.3], [17.9, .75, 34.6], [20.6, .9, 37.4], [28, .42, 34.4], [32.8, .9, 37.2], [34.4, .85, 33.3], [53.9, .5, 34], [47.4, .75, 37.2]].map(([x, y, z]) => [x + OFF, y, z]),
+    ...[[10.5, .9, 5.5], [15, .01, 5.6], [27, .74, 4.6], [31.5, .01, 5.5], [40.6, .01, 4], [36, 1.09, 1.6], [16.4, .85, 18.5], [22.6, .01, 17.4], [17.6, .01, 23], [24, .01, 23.4], [38.4, .74, 16.2], [45.5, 1.05, 16.6], [44.4, .76, 25.8], [32.4, .01, 25], [14.6, .01, 33], [19.5, .45, 34.4], [28.82, 1.04, 34], [22.4, .01, 36], [41.4, .9, 32], [35.6, .01, 32]].map(([x, y, z]) => [x + 2 * OFF, y, z])];
   // 빈 책상, 탁자, 선반의 윗면에서 퓨즈를 올려 둘 수 있는 자리를 모두 찾음
   const near = new Map(); for (const t of things) for (let x = Math.floor(t.b[0]); x <= Math.floor(t.b[3]); x++) for (let z = Math.floor(t.b[2]); z <= Math.floor(t.b[5]); z++) { const k = x * 1000 + z; near.has(k) ? near.get(k).push(t) : near.set(k, [t]); }
   const clearAt = (x, y, z, r = .13) => { for (const X of [Math.floor(x - r), Math.floor(x + r)]) for (const Z of [Math.floor(z - r), Math.floor(z + r)]) for (const { b } of near.get(X * 1000 + Z) || []) if (b[4] > y + .012 && b[1] < y + .3 && b[0] < x + r && b[3] > x - r && b[2] < z + r && b[5] > z - r) return false; return true; };
@@ -635,7 +714,7 @@ const World = (() => {
     }
     return { v, idx, parts };
   }
-  const api = { gateOpen: false, edge, OFF, H2, fl, rx, dist, height, stairAt, STAIRS, PANEL, SPOTS, tops, clearAt, sight, hidden, surface, W, H, CEIL, ROOMS, DOORS, L, signNames, lights, footprints, colliders, STATUE, idAt, roomAt, move, collide, mesh: () => ({ solid: pack(solid), clear: pack(clear), statue: pack(statue), fuse: pack(fuse), fuseLie: pack(fuseLie), leaf: pack(leaf), chain: pack(chain), ...Object.fromEntries(Object.entries(part).map(([k, v]) => [k, pack(v)])) }), spawn: { x: 28, z: 35.2, yaw: 0 }, FL };
+  const api = { gateOpen: false, edge, OFF, H2, BY, fl, rx, dist, height, stairAt, STAIRS, PANEL, SPOTS, tops, clearAt, sight, hidden, surface, W, H, CEIL, ROOMS, DOORS, L, signNames, lights, footprints, colliders, STATUE, CHAIRS, idAt, roomAt, move, collide, mesh: () => ({ solid: pack(solid), clear: pack(clear), statue: pack(statue), fuse: pack(fuse), fuseLie: pack(fuseLie), leaf: pack(leaf), chain: pack(chain), ...Object.fromEntries(Object.entries(part).map(([k, v]) => [k, pack(v)])) }), spawn: { x: 28, z: 35.2, yaw: 0 }, FL };
   return api;
 })();
 if (typeof module !== 'undefined') module.exports = World;

@@ -4,8 +4,8 @@
   const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem('onemore.' + k)); return v ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('onemore.' + k, JSON.stringify(v)); } catch { } } };
   const opt = Object.assign({ bright: 100, look: 100, vol: 100, quality: 'auto', gore: true, fps: false, teach: true }, store.get('opt', {}));
   const me = { ...W.spawn, pitch: 0, vx: 0, vz: 0, bob: 0, stride: 0, lean: 0, torch: 1, torchOn: true, tyaw: 0, tpitch: 0, wind: 1, spent: false, rest: 0 };
-  const visited = new Set(); let mode = 'title', room = null, statueA = Math.PI, statueSeen = false, scale = 1, slow = 0, fast = 0, shadow = true, last = 0, time = 0, hintT = 0;
-  const HALLS = new Set(['hall']), listed = W.ROOMS.filter(r => !HALLS.has(r.kind) && r.kind !== 'void' && !(r.kind === 'stairs' && r.f));
+  const visited = new Set(); let mode = 'title', room = null, statueA = Math.PI, statueSeen = false, beams = 4, scale = 1, shadow = true, last = 0, time = 0, hintT = 0;
+  const HALLS = new Set(['hall']), listed = W.ROOMS.filter(r => !HALLS.has(r.kind) && r.kind !== 'void' && !(r.kind === 'stairs' && r.f)), LV = [[1, 1, 4], [.86, 1, 3], [.75, 1, 2], [.65, 1, 2], [.65, 0, 2], [.56, 0, 1], [.48, 0, 1]]; let lv = 1, top = 0, good = 0, bad = 0; // 화질 단계: [해상도, 그림자, 남의 손전등 수]
 
   // ---- 키보드 ----
   const NAME = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', KeyF: 'f', KeyM: 'm', KeyE: 'e', ShiftLeft: 'run', ShiftRight: 'run', Escape: 'esc', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
@@ -56,17 +56,18 @@
   // 처음 하는 사람에게는 시작하기 전에 규칙을 먼저 보여 줌
   let after = null; const help = then => { after = then || null; show('help'); $('helpGo').textContent = then ? '알겠어요, 시작' : '닫기'; $('helpGo').focus(); }; $('how').onclick = () => help(); $('helpGo').onclick = () => { store.set('read', 1); const f = after; after = null; show('title'); if (f) f(); };
   addEventListener('pointerdown', e => { if (e.pointerType === 'touch') document.body.classList.add('touch'); }, true);
-  const applyOpt = () => { $('bright').value = opt.bright; $('look').value = opt.look; $('vol').value = opt.vol;  for (const k of ['gore', 'fps', 'teach']) { $(k).setAttribute('aria-pressed', opt[k]); $(k).textContent = opt[k] ? '켜짐' : '꺼짐'; } $('meter').hidden = !opt.fps; Sound.volume(opt.vol / 100); for (const b of document.querySelectorAll('[data-q]')) b.setAttribute('aria-pressed', b.dataset.q === opt.quality); if (opt.quality !== 'auto') { scale = { high: 1.5, mid: 1, low: .62 }[opt.quality]; shadow = opt.quality !== 'low'; } store.set('opt', opt); };
+  const applyOpt = () => { $('bright').value = opt.bright; $('look').value = opt.look; $('vol').value = opt.vol;  for (const k of ['gore', 'fps', 'teach']) { $(k).setAttribute('aria-pressed', opt[k]); $(k).textContent = opt[k] ? '켜짐' : '꺼짐'; } $('meter').hidden = !opt.fps; Sound.volume(opt.vol / 100); for (const b of document.querySelectorAll('[data-q]')) b.setAttribute('aria-pressed', b.dataset.q === opt.quality); setLevel(opt.quality === 'auto' ? lv : { high: 0, mid: 2, low: 5 }[opt.quality]); store.set('opt', opt); };
+  function setLevel(n) { [scale, shadow, beams] = LV[n]; shadow = !!shadow; if (opt.quality === 'auto') lv = n; }
   $('bright').oninput = e => { opt.bright = +e.target.value; applyOpt(); }; $('look').oninput = e => { opt.look = +e.target.value; applyOpt(); };
   for (const k of ['gore', 'fps', 'teach']) $(k).onclick = () => { opt[k] = !opt[k]; applyOpt(); };
   $('vol').oninput = e => { opt.vol = +e.target.value; applyOpt(); };
   // 이어폰 시험: 보이지 않는 사람이 내 둘레를 한 바퀴 걷는다
   let testing = 0; $('test').onclick = () => { Sound.init(); clearInterval(testing); let k = 0; testing = setInterval(() => { if (k >= 14) return clearInterval(testing); const a = me.yaw - Math.PI / 2 + k++ / 14 * Math.PI * 2; Sound.listener(me.x, 1.56, me.z, me.yaw); Sound.ring(World.surface(me.x, me.z), me.x + Math.sin(a) * 2.5, me.z - Math.cos(a) * 2.5); }, 420); };
-  for (const b of document.querySelectorAll('[data-q]')) b.onclick = () => { opt.quality = b.dataset.q; if (opt.quality === 'auto') { scale = 1; shadow = true; } applyOpt(); };
+  for (const b of document.querySelectorAll('[data-q]')) b.onclick = () => { opt.quality = b.dataset.q; if (opt.quality === 'auto') { lv = 1; top = 0; good = bad = 0; } applyOpt(); };
 
   // ---- 학교 안내도 ----
   function drawMap(f = W.fl(G.dead && G.watching ? G.watching.x : me.x)) {
-    const O = f * W.OFF, at = G.dead && G.watching ? G.watching : me; for (const b of document.querySelectorAll('[data-f]')) b.setAttribute('aria-pressed', +b.dataset.f === f);
+    const O = f * W.OFF, tidy = n => n.replace(/^(2층|지하) /, ''), at = G.dead && G.watching ? G.watching : me; for (const b of document.querySelectorAll('[data-f]')) b.setAttribute('aria-pressed', +b.dataset.f === f);
     const c = $('map'), w = c.clientWidth, h = w * W.H / W.W, d = Math.min(2, devicePixelRatio || 1); c.width = w * d; c.height = h * d; const g = c.getContext('2d'), k = c.width / W.W;
     g.fillStyle = '#d9d4bd'; g.fillRect(0, 0, c.width, c.height);
     for (const r of W.ROOMS) { if (r.f !== f) continue; const v = visited.has(r.id); g.fillStyle = r.kind === 'void' ? '#b9b69f' : r.kind === 'hall' ? '#e6e2cf' : r.kind === 'yard' ? (v ? '#a9b795' : '#c5c9ae') : v ? '#9fc0ab' : '#d2ccb2'; g.fillRect((r.x0 - O) * k, r.z0 * k, (r.x1 - r.x0) * k, (r.z1 - r.z0) * k); }
@@ -76,7 +77,7 @@
     for (let x = 0; x <= W.W; x++) for (let z = 0; z < W.H; z++) { const a = W.roomAt(x + O - 1, z), b = W.roomAt(x + O, z); if (a !== b && !(open(a) && open(b)) && !door.has('v' + (x + O) + ':' + z)) seg(x, z, x, z + 1); }
     for (let z = 0; z <= W.H; z++) for (let x = 0; x < W.W; x++) { const a = W.roomAt(x + O, z - 1), b = W.roomAt(x + O, z); if (a !== b && !(open(a) && open(b)) && !door.has('h' + z + ':' + (x + O))) seg(x, z, x + 1, z); }
     g.fillStyle = '#1f2a25'; g.textAlign = 'center'; g.textBaseline = 'middle'; const px = Math.max(10.5 * d, 1.35 * k);
-    for (const r of W.ROOMS) { if (r.f !== f || r.kind === 'hall' || r.kind === 'void') continue; const rw = (r.x1 - r.x0) * k; g.font = `700 ${px}px "Gothic A1",sans-serif`; g.fillText(r.kind === 'stairs' ? '계단' : r.name.replace('2층 ', ''), ((r.x0 + r.x1) / 2 - O) * k, (r.z0 + r.z1) / 2 * k, rw * .94); }
+    for (const r of W.ROOMS) { if (r.f !== f || r.kind === 'hall' || r.kind === 'void') continue; const rw = (r.x1 - r.x0) * k; g.font = `700 ${px}px "Gothic A1",sans-serif`; g.fillText(r.kind === 'stairs' ? '계단' : tidy(r.name), ((r.x0 + r.x1) / 2 - O) * k, (r.z0 + r.z1) / 2 * k, rw * .94); }
     if (!f) { g.fillStyle = '#b07a12'; g.fillRect(33 * k, 36.2 * k, 1 * k, 1.4 * k); g.fillStyle = '#6b4705'; g.font = `800 ${px * .92}px "Gothic A1",sans-serif`; g.textAlign = 'right'; g.fillText('배전함', 32.6 * k, 36.9 * k, 7 * k); }
     if (W.fl(at.x) === f) { g.save(); g.translate((at.x - O) * k, at.z * k); g.rotate(at.yaw); g.fillStyle = '#b3241a'; g.strokeStyle = '#fff'; g.lineWidth = .18 * k; const s = Math.max(.95 * k, 7 * d); g.beginPath(); g.moveTo(0, -s); g.lineTo(s * .7, s * .75); g.lineTo(0, s * .4); g.lineTo(-s * .7, s * .75); g.closePath(); g.stroke(); g.fill(); g.restore(); }
     $('count').textContent = `둘러본 곳 ${listed.filter(r => visited.has(r.id)).length} / ${listed.length}`;
@@ -91,7 +92,7 @@
     M = null; draft = null; meetT = 0; sure = undefined; target = null; const cols = m ? m.cols.map(c => COLORS[c]) : [COLORS[0]]; if (m) { NEED = m.need; HOLD = m.hold; }
     G = { mine: cols[0], agents: cols.slice(1).map((color, i) => ({ i: i + 1, id: i, color, x: 28, z: 34, yaw: 0, head: 0, stride: 0, amp: 0, torch: true, run: false, bare: false, grab: false, hid: true, gone: false })), bodies: [], scenes: [], stains: [], known: m ? m.known.map(i => cols[i][0]) : [], fresh: [], odd: COLORS[m ? m.ac : 1], dead: false, out: false, dying: 0, killer: null, watch: 0, fuses: m ? m.f.map(fuse) : [], carry: 0, placed: m ? m.placed : 0, put: 0, power: 0, gate: 0, t: m ? m.tm : 0, seen: 0, app: null, trail: [], snaps: [], late: [], lag: 0, sounds: [], off: null, clock: null, jit: 0, q: m ? m.q : 0, live: !!m, sent: 0, busy: 0 };
     document.body.classList.remove('ghosted'); $('veil').classList.remove('on'); $('act').classList.remove('on'); $('act').dataset.t = '';
-    W.gateOpen = false; room = null; statueA = Math.PI; statueSeen = false; if (!m || !m.re) { visited.clear(); steps = 0; } const at = m ? { x: m.x, z: m.z, yaw: m.y } : W.spawn; Object.assign(me, at, { pitch: 0, vx: 0, vz: 0, torchOn: true, torch: 1, tyaw: at.yaw, tpitch: 0, wind: 1, spent: false, rest: 0 }); roster(); setRun(false); $('bTorch').setAttribute('aria-pressed', true); goal(); if (baked) bake();
+    W.gateOpen = false; room = null; statueA = Math.PI; statueSeen = false; Gimmick.reset(m ? m.cols.length : 6); if (!m || !m.re) { visited.clear(); steps = 0; } const at = m ? { x: m.x, z: m.z, yaw: m.y } : W.spawn; Object.assign(me, at, { pitch: 0, vx: 0, vz: 0, torchOn: true, torch: 1, tyaw: at.yaw, tpitch: 0, wind: 1, spent: false, rest: 0 }); roster(); setRun(false); $('bTorch').setAttribute('aria-pressed', true); goal(); if (baked) bake();
   }
   const fuse = f => ({ id: f[0], x: f[1], y: f[2], z: f[3], a: f[4], got: false });
   let baked = false; const gateItems = () => { const o = G.gate * G.gate * (3 - 2 * G.gate) * 1.35, r = [{ mesh: 'leaf', m: put3(27, 0, 37.92, -o) }, { mesh: 'leaf', m: put3(29, 0, 37.92, Math.PI + o) }]; if (!W.gateOpen) r.push({ mesh: 'chain', m: put3(28, 0, 37.92, Math.PI) }); return r; };
@@ -184,7 +185,7 @@
     if (!draft) { box.replaceChildren(...Object.entries(Meet.KINDS).map(([k, v]) => chip(v.text, () => { draft = { kind: k }; next(); }))); return; }
     const need = Meet.KINDS[draft.kind].need.find(n => draft[n] === undefined), head = el('p', 'q', need === 'who' ? '누구?' : '어디?'), back = chip('취소', () => { draft = null; drawPick(); }, null, 'back');
     if (need === 'who') box.replaceChildren(head, ...M.people.filter(p => p !== self).map(p => chip(colorOf(p)[0], () => { draft.who = p; next(); }, colorOf(p))), back);
-    else { const rooms = f => W.ROOMS.filter(r => r.f === f && r.kind !== 'void').map(r => chip(r.name.replace('2층 ', ''), () => { draft.room = r.id; next(); })), recent = [...new Set((G.trail || []).slice().reverse())].slice(0, 4).map(i => chip(roomName(i), () => { draft.room = i; next(); }, null, 'near')); box.replaceChildren(head, ...recent, back, el('p', 'q', '1층'), ...rooms(0), el('p', 'q', '2층'), ...rooms(1)); box.scrollTop = 0; }
+    else { const rooms = f => W.ROOMS.filter(r => r.f === f && r.kind !== 'void').map(r => chip(r.name.replace(/^(2층|지하) /, ''), () => { draft.room = r.id; next(); })), recent = [...new Set((G.trail || []).slice().reverse())].slice(0, 4).map(i => chip(roomName(i), () => { draft.room = i; next(); }, null, 'near')); box.replaceChildren(head, ...recent, back, el('p', 'q', '1층'), ...rooms(0), el('p', 'q', '2층'), ...rooms(1), el('p', 'q', '지하 1층'), ...rooms(2)); box.scrollTop = 0; }
   }
   function next() { if (Meet.KINDS[draft.kind].need.some(n => draft[n] === undefined)) return drawPick(); const { kind, ...d } = draft; draft = null; const wait = Math.max(0, M.agreed - M.t), here = M; M.agreed = M.t + wait + 1; setTimeout(() => { if (M === here && !M.done) send({ t: 'say', k: kind, ...(d.who ? { w: d.who.i } : {}), ...(d.room !== undefined ? { r: d.room } : {}) }); }, wait * 1000); drawPick(); }
   // 결과: 가장 많이 뽑힌 사람은 학교 밖으로 쫓겨남
@@ -249,7 +250,7 @@
   const entryNote = t => { $('lErr').textContent = t; };
 
   // ---- 움직임 ----
-  let turn = 0, tilt = 0, windW = -1;
+  let turn = 0, tilt = 0, windW = -1, gimT = 0;
   // 숨 막대: 가득 차 있으면 숨김
   function wind() { const w = Math.round(me.wind * 100); if (w === windW) return; windW = w; const el = $('wind'); el.classList.toggle('on', w < 100); el.classList.toggle('out', me.spent); el.firstElementChild.style.transform = `scaleX(${w / 100})`; $('bRun').classList.toggle('out', me.spent); }
   function step(dt) {
@@ -272,12 +273,14 @@
   }
   const flick = t => { const k = Math.floor(t * 14), h = Math.abs(Math.sin(k * 127.1) * 43758.5) % 1, g = Math.sin(t * .7) + Math.sin(t * 1.9); return g > 1.1 ? .02 : h > .86 ? .1 : .75 + h * .25; };
 
-  let sendT = 0, beams = 4;
+  let sendT = 0;
   function frame(tick) {
     requestAnimationFrame(frame); const raw = (tick - last) / 1000; last = tick; if (!document.hidden) meter(raw); const dt = Math.min(.05, Math.max(.001, raw)); if (document.hidden && !(link && !link.solo)) return; time += dt; run(dt, Math.min(.25, raw));
-    if (opt.quality === 'auto' && raw < .5) { if (raw > 1 / 38) { slow++; fast = 0; } else { slow = Math.max(0, slow - 1); fast++; } if (slow > 45) { slow = 0; if (scale > .75) scale *= .85; else if (shadow) shadow = false; else if (beams > 2) beams = 2; else if (scale > .5) scale *= .88; else beams = 1; } }
+    // 느리면 한 단계 낮추고, 한동안 여유가 있으면 다시 올림. 올렸다가 다시 느려진 단계로는 돌아가지 않음
+    if (opt.quality === 'auto' && raw < .5 && !document.hidden) { if (raw > 1 / 40) { bad++; good = 0; } else { bad = Math.max(0, bad - .6); if (raw < 1 / 52) good++; } if (bad > 40 && lv < LV.length - 1) { if (lv <= top + 1 && tried) top = lv + 1; bad = good = 0; tried = false; setLevel(lv + 1); } else if (good > 420 && lv > top) { good = bad = 0; tried = true; setLevel(lv - 1); } }
     draw();
   }
+  let tried = false;
   // ---- 화면 수 재기 ---- 방마다 평균을 내서 어디가 느린지 찾음
   const perf = { n: 0, t: 0, worst: 0, rooms: new Map(), err: 0 }; addEventListener('error', () => { perf.err++; });
   function meter(raw) {
@@ -315,20 +318,21 @@
     const blobs = opt.gore ? G.stains.slice() : [], flares = [], spots = [];
     if (mode !== 'title') for (const s of G.scenes) devour(items, blobs, s);
     if (mode !== 'title') for (const b of G.bodies) corpse(items, spots, flares, b, eye);
+    if (mode === 'play' || mode === 'map' || mode === 'set') { const V = G.dead ? { x: cam.lx, z: cam.lz } : me, hf = Math.atan(Math.tan((narrow ? 1.35 : 1.13) / 2) * Math.hypot(1, innerWidth / innerHeight)); Gimmick.update(mode === 'play' ? Math.min(.1, Math.max(0, time - gimT)) : 0, { x: V.x, z: V.z, yaw, cos: Math.cos(Math.min(1.5, hf + .06)), torch: me.torch > .4, time, eye }); Gimmick.draw(items, blobs, { put3, body, joint: Engine.joint, color: G.mine[1], scaled: put3 }); } gimT = time;
     const acting = new Set(G.scenes.map(s => s.by));
     if (mode !== 'title') for (const a of G.agents) if (!a.gone && !acting.has(a)) {
       const lit = a.torch, bare = a.bare, grab = a.grab || (G.dying && a === G.killer);
       const dx = W.rx(a.x) - eye[0], dz = a.z - eye[2], d = Math.hypot(dx, dz), lens = body(items, a.x, a.z, Math.PI - a.yaw, a.color[1], { stride: a.stride, amp: a.amp, run: a.run, head: -a.head, torch: lit, breath: time * 1.6 + a.id * 2, glow: .14, bare, grab }); if (d < 30 && !bare) blobs.push({ mesh: 'blob', m: put3(a.x, 0, a.z, 0) });
       if (lit) { const h = a.yaw + a.head * .8 + Math.sin(a.stride * Math.PI) * .03 * a.amp, tp = -.05 + Math.sin(time * 1.7 + a.id) * .02, sx = Math.sin(h), sz = -Math.cos(h), [hx, hy, hz] = lens, r = W.roomAt(a.x, a.z), q = W.roomAt(a.x + sx * 5, a.z + sz * 5), T = .1;
         const to = -(dx * sx + dz * sz) / (d || 1); if (d < 45) flares.push([hx, hy, hz, .05 + .95 * Math.pow(Math.max(0, to), 9)]);
-        if (r && d < 32) { const s = q && q !== r && !W.sight(a.x, a.z, a.x + sx * 5, a.z + sz * 5).solid ? q : r, bx = k => [k.x0 - T, k.z0 - T, k.x1 + T, k.z1 + T], up = r.kind === 'stairs' && W.ROOMS.find(e => e.kind === 'stairs' && e.f !== r.f && W.rx(e.x0) === W.rx(r.x0)); spots.push({ d2: d + (W.fl(a.x) === here ? 0 : 9), p: [hx - sx * .1, hy, hz - sz * .1], d: [sx * Math.cos(tp), Math.sin(tp), sz * Math.cos(tp)], b: bx(r), e: bx(up || s) }); } }
+        if (r && d < 32) { const s = q && q !== r && !W.sight(a.x, a.z, a.x + sx * 5, a.z + sz * 5).solid ? q : r, bx = k => [k.x0 - T, k.z0 - T, k.x1 + T, k.z1 + T], up = r.kind === 'stairs' && W.ROOMS.find(e => e.kind === 'stairs' && e.f === (r.f ? 0 : a.x - r.x0 > 2 ? 2 : 1) && W.rx(e.x0) === W.rx(r.x0)); spots.push({ d2: d + (W.fl(a.x) === here ? 0 : 9), p: [hx - sx * .1, hy, hz - sz * .1], d: [sx * Math.cos(tp), Math.sin(tp), sz * Math.cos(tp)], b: bx(r), e: bx(up || s) }); } }
     }
-    spots.sort((a, b) => a.d2 - b.d2); spots.length = Math.min(spots.length, opt.quality === 'low' ? 2 : beams);
+    spots.sort((a, b) => a.d2 - b.d2); spots.length = Math.min(spots.length, beams);
     if (G.app && mode !== 'title') { const A = G.app; body(items, A.x, A.z, A.a, A.c[1], { stride: 0, amp: 0, head: 0, torch: null, breath: 0, glow: 1, fade: A.out ? Math.max(0, 1 - A.out / .2) : Math.min(1, A.t / .3) }); if (A.out) me.torch = Math.min(me.torch, .25 + Math.abs(Math.sin(time * 60)) * .6); }
     if (G.dead && mode === 'play') Sound.listener(cam.x, cam.y, cam.z, cam.yaw); else if (mode === 'play') Sound.listener(eye[0], eye[1], eye[2], me.yaw);
-    const lights = [...W.lights, ...G.fuses.filter(q => !q.got).map(q => ({ p: [q.x, q.y + .14, q.z], c: [.62, .3, .06], r: 1.5, b: [q.x - 2, q.z - 2, q.x + 2, q.z + 2], f: 1 })), { p: [P.x - .5, 1.5, P.z], c: W.gateOpen ? [.1, .5, .16] : [.5, .27, .05], r: 2.6, b: [31, 34, 34, 38], f: 0 }].filter(l => l.f !== 3 || G.power > 0).map(l => { const u = W.fl(l.p[0]), p = [W.rx(l.p[0]), l.p[1] + u * W.H2, l.p[2]]; return { ...l, p, d: Math.hypot(p[0] - eye[0], p[2] - eye[2]) - l.r + (u === here ? 0 : 14) }; }).sort((a, b) => a.d - b.d).slice(0, 4).map(l => { const m = l.f === 4 ? .72 + .2 * Math.sin(time * 11 + Math.sin(time * 7) * 2) + .08 * Math.sin(time * 29) : l.f === 3 ? pw : l.f === 2 ? f : l.f === 1 ? .85 + .15 * Math.sin(time * 3) : .8 + .2 * Math.sin(time * 2.1 + l.p[0]); return { ...l, k: l.c.map(v => v * m) }; });
-    const dpr = Math.min(1.5, devicePixelRatio || 1);
-    Engine.render({ eye, dir, roll, fov: narrow ? 1.35 : 1.13, torchP: tpos, torchD: td, torch: me.torch, time, bright: opt.bright / 100 * (G.dead ? 2.9 : 1.95), shadow, lights, from, flick: f, power: pw, items, spots, flares, blobs }, W, Math.min(2, Math.max(.45, opt.quality === 'high' ? dpr : scale * Math.min(dpr, 1.25))));
+    const lights = [...W.lights, ...G.fuses.filter(q => !q.got).map(q => ({ p: [q.x, q.y + .14, q.z], c: [.62, .3, .06], r: 1.5, b: [q.x - 2, q.z - 2, q.x + 2, q.z + 2], f: 1 })), { p: [P.x - .5, 1.5, P.z], c: W.gateOpen ? [.1, .5, .16] : [.5, .27, .05], r: 2.6, b: [31, 34, 34, 38], f: 0 }].filter(l => l.f !== 3 || G.power > 0).map(l => { const u = W.fl(l.p[0]), p = [W.rx(l.p[0]), l.p[1] + W.BY[u], l.p[2]]; return { ...l, p, d: Math.hypot(p[0] - eye[0], p[2] - eye[2]) - l.r + (u === here ? 0 : 14) }; }).sort((a, b) => a.d - b.d).slice(0, 4).map(l => { const m = l.f === 4 ? .72 + .2 * Math.sin(time * 11 + Math.sin(time * 7) * 2) + .08 * Math.sin(time * 29) : l.f === 3 ? pw : l.f === 2 ? f : l.f === 1 ? .85 + .15 * Math.sin(time * 3) : .8 + .2 * Math.sin(time * 2.1 + l.p[0]); return { ...l, k: l.c.map(v => v * m) }; });
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    Engine.render({ eye, dir, roll, fov: narrow ? 1.35 : 1.13, torchP: tpos, torchD: td, torch: me.torch, time, bright: opt.bright / 100 * (G.dead ? 2.9 : 1.95), shadow, lights, from, flick: f, power: pw, items, spots, flares, blobs }, W, Math.max(Math.min(dpr, opt.quality === 'low' ? .6 : .9), scale * dpr));
     tag(eye);
   }
 
@@ -341,7 +345,7 @@
     add('avArmL', J(b, .2, .84, 0, -sw * .8, Math.PI)); const r = J(b, -.2, .84, .02, o.torch ? -1.42 + Math.sin(ph) * .06 * o.amp : -.15 + sw * .5, o.head * .5); add('avArmR', r); if (o.torch) add('avLens', r); const t = (x, y, z) => [r[0] * x + r[4] * y + r[8] * z + r[12], r[1] * x + r[5] * y + r[9] * z + r[13], r[2] * x + r[6] * y + r[10] * z + r[14]]; return t(.05, -.58, 0); // 손전등 끝의 위치
   }
   // 두 점을 잇는 팔다리
-  const limb = (items, p, q, r) => { [p, q] = [p, q].map(v => [W.rx(v[0]), v[1] + W.fl(v[0]) * W.H2, v[2]]); const d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], l = Math.hypot(...d) || .01, y = d.map(v => v / l), a = Engine.norm(Engine.cross(Math.abs(y[1]) > .95 ? [1, 0, 0] : [0, 1, 0], y)), b = Engine.cross(a, y); items.push({ mesh: 'limb', m: new Float32Array([a[0] * r, a[1] * r, a[2] * r, 0, y[0] * l, y[1] * l, y[2] * l, 0, b[0] * r, b[1] * r, b[2] * r, 0, p[0], p[1], p[2], 1]) }); };
+  const limb = (items, p, q, r) => { [p, q] = [p, q].map(v => [W.rx(v[0]), v[1] + W.BY[W.fl(v[0])], v[2]]); const d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], l = Math.hypot(...d) || .01, y = d.map(v => v / l), a = Engine.norm(Engine.cross(Math.abs(y[1]) > .95 ? [1, 0, 0] : [0, 1, 0], y)), b = Engine.cross(a, y); items.push({ mesh: 'limb', m: new Float32Array([a[0] * r, a[1] * r, a[2] * r, 0, y[0] * l, y[1] * l, y[2] * l, 0, b[0] * r, b[1] * r, b[2] * r, 0, p[0], p[1], p[2], 1]) }); };
   // 귀신이 세로로 갈라지고, 안에 든 것이 나와 위쪽 절반을 먹는 장면
   function devour(items, blobs, s) {
     const t = s.t, E = (a, b) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); }, J = Engine.joint, k = s.by, c = k.color[1], ang = s.ang, S = 1.08, sx = Math.sin(ang), sz = Math.cos(ang), rx = sz, rz = -sx, shake = t < .4 ? Math.sin(t * 95) * .018 : 0;
@@ -368,7 +372,7 @@
     const s = 1.08, J = Engine.joint, base = J(put3(b.fx, 0, b.fz, b.yaw, s), 0, .29, .1, -Math.PI / 2), add = (mesh, m, cut) => items.push({ mesh, m, tint: b.color[1], glow: .1, cut, noShadow: !!cut }); add('avBody', base, 3); items.push({ mesh: 'cutH', m: base }); add('avLeg', J(base, -.13, .32, 0, .12, .3)); add('avLeg', J(base, .13, .32, 0, -.08, -.3));
     // 모자만 옆에 떨어져 있음
     items.push({ mesh: 'hat', m: J(put3(b.fx - Math.sin(b.yaw - .5) * 1.05, .02, b.fz - Math.cos(b.yaw - .5) * 1.05, b.yaw + 2.2, s), 0, .02, 0, .16) });
-    if (!b.torch) return; const a = b.yaw + 1.9, tx = b.fx + Math.sin(b.yaw + 1.4) * .55, tz = b.fz + Math.cos(b.yaw + 1.4) * .55, sx = Math.sin(a), sz = Math.cos(a), d = Math.hypot(W.rx(tx) - eye[0], tz - eye[2]), r = W.roomAt(b.fx, b.fz), m = J(put3(tx, .06, tz, a), 0, 0, 0, -Math.PI / 2); items.push({ mesh: 'torchOnly', m }, { mesh: 'avLens', m }); const lx = W.rx(tx) + sx * .57, lz = tz + sz * .57, by = W.fl(tx) * W.H2; if (d < 40) flares.push([lx, by + .07, lz, .05 + .7 * Math.pow(Math.max(0, -((W.rx(tx) - eye[0]) * sx + (tz - eye[2]) * sz) / (d || 1)), 5)]);
+    if (!b.torch) return; const a = b.yaw + 1.9, tx = b.fx + Math.sin(b.yaw + 1.4) * .55, tz = b.fz + Math.cos(b.yaw + 1.4) * .55, sx = Math.sin(a), sz = Math.cos(a), d = Math.hypot(W.rx(tx) - eye[0], tz - eye[2]), r = W.roomAt(b.fx, b.fz), m = J(put3(tx, .06, tz, a), 0, 0, 0, -Math.PI / 2); items.push({ mesh: 'torchOnly', m }, { mesh: 'avLens', m }); const lx = W.rx(tx) + sx * .57, lz = tz + sz * .57, by = W.BY[W.fl(tx)]; if (d < 40) flares.push([lx, by + .07, lz, .05 + .7 * Math.pow(Math.max(0, -((W.rx(tx) - eye[0]) * sx + (tz - eye[2]) * sz) / (d || 1)), 5)]);
     if (r && d < 30) { const B = [r.x0 - .1, r.z0 - .1, r.x1 + .1, r.z1 + .1]; spots.push({ d2: d, p: [lx - sx * .1, by + .1, lz - sz * .1], d: [sx * .995, .09, sz * .995], b: B, e: B }); }
   }
   // 가까이서 비추면 색 이름이 보임

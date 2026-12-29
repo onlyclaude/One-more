@@ -2,7 +2,7 @@
 // 누가 귀신인지는 여기만 압니다. 화면에는 그 사람 눈에 보일 만한 것만 보냅니다.
 const Host = (() => {
   const W = typeof World !== 'undefined' ? World : require('./world.js'), AI_ = typeof AI !== 'undefined' ? AI : require('./ai.js'), Meet_ = typeof Meet !== 'undefined' ? Meet : require('./meet.js'), Habit_ = typeof Habit !== 'undefined' ? Habit : require('./habit.js');
-  const STEP = .05, NEED = 8, HOLD = 2, COOL = 52, BITE = 1.75, SCENE = 2.9, MAXP = 6, MAXALL = 8, PALETTE = 9, AWAY = 12, GONE = 90, CLUES = ['shadow', 'step', 'flicker'];
+  const STEP = .05, NEED = 8, HOLD = 2, COOL = 78, BITE = 1.75, SCENE = 2.9, MAXP = 6, MAXALL = 8, PALETTE = 9, AWAY = 12, GONE = 90, CLUES = ['shadow', 'step', 'flicker'];
   const rand = Math.random, r2 = v => Math.round(v * 100) / 100, shuffle = l => { l = l.slice(); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
   const num = v => typeof v === 'number' && Number.isFinite(v), clean = s => String(s ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, '').trim().slice(0, 10);
   const secret = () => { const b = new Uint8Array(12); crypto.getRandomValues(b); return [...b].map(v => v.toString(16).padStart(2, '0')).join(''); };

@@ -1,40 +1,45 @@
 // ai.js — AI 학생의 머리. 화면과 상관없는 계산만 하므로 나중에 서버에서도 그대로 돌릴 수 있습니다.
 const AI = (() => {
   const W = typeof World !== 'undefined' ? World : require('./world.js');
-  const S = .25, GW = Math.round((W.OFF + W.W) / S) + 1, UP = Math.round(W.OFF / S), GH = Math.round((W.H + 2) / S), R = .27, rand = Math.random, rr = (a, b) => a + (b - a) * rand(), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+  const S = .25, GW = Math.round((2 * W.OFF + W.W) / S) + 1, UP = Math.round(W.OFF / S), GH = Math.round((W.H + 2) / S), R = .27, rand = Math.random, rr = (a, b) => a + (b - a) * rand(), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
   // ---- 길찾기 지도: 걸을 수 있는 칸과, 벽에서 가까운 정도 ----
   const free = new Uint8Array(GW * GH), near = new Uint8Array(GW * GH);
   for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) { const x = i * S, z = j * S; const q = W.roomAt(x, z); if (!q || q.kind === 'void') continue; const c = W.collide(x, z, R + .02); if (Math.hypot(c[0] - x, c[1] - z) < .012) free[j * GW + i] = 1; }
   for (let j = Math.round(37.4 / S); j < GH; j++) for (let i = Math.round(27.5 / S); i <= Math.round(28.5 / S); i++) free[j * GW + i] = 2; // 정문. 열렸을 때만 지나감
   for (let j = 1; j < GH - 1; j++) for (let i = 1; i < GW - 1; i++) { const k = j * GW + i; if (free[k]) for (const d of [1, -1, GW, -GW]) if (!free[k + d]) near[k] = 1; }
-  // 계단참에서 두 층을 잇는 칸: 1층 쪽에서 오른쪽으로 넘어가면 2층, 2층 쪽에서 왼쪽으로 넘어가면 1층
-  const link = new Map(); for (const st of W.STAIRS) for (let w = 6.5; w <= 7.6; w += S) { const j = Math.round((st.door + st.s * w) / S); for (let u = .5; u <= 1.6; u += S) { const i = Math.round((st.x + u) / S), k = j * GW + i + UP; if (free[k] && free[k - UP]) link.set(k, k - UP); } for (let u = 2.4; u <= 3.5; u += S) { const i = Math.round((st.x + u) / S), k = j * GW + i; if (free[k] && free[k + UP]) link.set(k, k + UP); } }
+  // 계단참에서 층을 잇는 칸. 가운데 줄(u = 2)은 막아 두고, 양옆 칸끼리만 짝지음: 1층 왼쪽과 2층 오른쪽, 1층 오른쪽과 지하 왼쪽
+  const link = new Map(), pairs = W.STAIRS.map(() => [[], []]); W.STAIRS.forEach((st, n) => { for (let w = 6; w <= 8; w += S) { const j = Math.round((st.door + st.s * w) / S), i = Math.round((st.x + 2) / S); for (const f of [0, 1, 2]) free[j * GW + i + f * UP] = 0; if (w < 6.5 || w > 7.6) continue; const l = j * GW + i - 1, r = j * GW + i + 1; for (const [a, b, q] of [[l, r + UP, 0], [r, l + 2 * UP, 1]]) if (free[a] && free[b]) { link.set(a, b); link.set(b, a); pairs[n][q].push([a, b]); } } });
   // 가구 틈처럼 갈 수 없는 외딴 칸은 지움
   { const seen = new Uint8Array(free.length), q = [Math.round(W.spawn.z / S) * GW + Math.round(W.spawn.x / S)]; seen[q[0]] = 1; while (q.length) { const k = q.pop(), l = link.get(k); for (const n of [k + 1, k - 1, k + GW, k - GW, l]) if (n >= 0 && free[n] === 1 && !seen[n]) { seen[n] = 1; q.push(n); } } for (let k = 0; k < free.length; k++) if (free[k] === 1 && !seen[k]) free[k] = 0; }
   const ok = (k, gate) => free[k] === 1 || (free[k] === 2 && gate);
   function nearest(x, z, gate) { const i0 = Math.round(x / S), j0 = Math.round(z / S); for (let r = 0; r < 14; r++) { let b = -1, bd = 1e9; for (let j = Math.max(0, j0 - r); j <= Math.min(GH - 1, j0 + r); j++) for (let i = Math.max(0, i0 - r); i <= Math.min(GW - 1, i0 + r); i++) { if (Math.max(Math.abs(i - i0), Math.abs(j - j0)) !== r) continue; const k = j * GW + i; if (!ok(k, gate)) continue; const d = Math.hypot(i * S - x, j * S - z) + (W.roomAt(x, z) && W.sight(x, z, i * S, j * S).solid ? 5 : 0); if (d < bd) { bd = d; b = k; } } if (b >= 0 && bd < 4) return b; } return -1; }
-  const ri = i => i >= UP - 60 ? i - UP : i, DIR = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.41], [1, -1, 1.41], [-1, 1, 1.41], [-1, -1, 1.41]];
+  const lv = k => { const i = k % GW; return i >= 2 * UP - 60 ? 2 : i >= UP - 60 ? 1 : 0; }, ri = i => i >= 2 * UP - 60 ? i - 2 * UP : i >= UP - 60 ? i - UP : i, DIR = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.41], [1, -1, 1.41], [-1, 1, 1.41], [-1, -1, 1.41]];
   // 계단까지 가는 길은 늘 같으므로 미리 한 번만 계산해 둠. 층을 옮길 때는 찾지 않고 이 표를 따라가기만 함
   const heap = () => { const hp = [], hk = []; return { get n() { return hp.length; }, clear() { hp.length = hk.length = 0; },
     push(f, k) { let i = hp.length; hp.push(f); hk.push(k); while (i) { const p = (i - 1) >> 1; if (hp[p] <= f) break; hp[i] = hp[p]; hk[i] = hk[p]; i = p; } hp[i] = f; hk[i] = k; },
     pop() { const r = hk[0], f = hp.pop(), k = hk.pop(), n = hp.length; if (n) { let i = 0; for (; ;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && hp[c + 1] < hp[c]) c++; if (hp[c] >= f) break; hp[i] = hp[c]; hk[i] = hk[c]; i = c; } hp[i] = f; hk[i] = k; } return r; } }; };
   const ST = Int32Array.from(DIR, d => d[0] + d[1] * GW), SX = Int32Array.from(DIR, d => d[0]);
-  const FAR = 1e8, up = k => k % GW >= UP - 60, fields = W.STAIRS.flatMap(st => [true, false].map(rise => {
+  // 계단마다 위로 가는 길(0층과 1층 사이)과 아래로 가는 길(0층과 지하 사이)의 표가 하나씩 있음
+  const FAR = 1e8, fields = W.STAIRS.flatMap((st, n) => [0, 1].map(down => {
     const D = new Float32Array(GW * GH).fill(FAR), to = new Int32Array(GW * GH).fill(-1), done = new Uint8Array(GW * GH), q = heap();
-    for (const [a, b] of link) if (up(b) === rise && Math.abs(ri(a % GW) * S - st.x - 2) < 2.5 && Math.abs(((a / GW) | 0) * S - st.door - st.s * 7) < 2) for (const k of [a, b]) { D[k] = 0; q.push(0, k); }
+    for (const p of pairs[n][down]) for (const k of p) { D[k] = 0; q.push(0, k); }
     while (q.n) { const k = q.pop(); if (done[k]) continue; done[k] = 1; const e = D[k]; for (let i = 0; i < 8; i++) { const m = k + ST[i]; if (free[m] !== 1 || done[m] || (i > 3 && (free[k + SX[i]] !== 1 || free[k + ST[i] - SX[i]] !== 1))) continue; const g = Math.fround(e + (i > 3 ? 1.41 : 1) * (near[m] ? 1.7 : 1)); if (g < D[m]) { D[m] = g; to[m] = k; q.push(g, m); } } }
-    return { rise, D, to };
+    return { down: !!down, D, to };
   }));
-  const ride = (a, b) => { const o = [], rise = up(b); let f = null, best = FAR; for (const q of fields) if (q.rise === rise && q.D[a] + q.D[b] < best) { best = q.D[a] + q.D[b]; f = q; } if (!f) return null; for (let k = a; k >= 0; k = f.to[k]) o.push(k); const e = o[o.length - 1]; o.push(rise ? e + UP : e - UP); const t = []; for (let k = b; k >= 0; k = f.to[k]) t.push(k); return o.concat(t.reverse()); };
+  const slide = (f, k) => { const o = []; for (; k >= 0; k = f.to[k]) o.push(k); return o; }; // 표를 따라 계단까지
+  function ride(a, b) {
+    const A = lv(a), B = lv(b); if (A && B) { let best = FAR, r = null; for (const f of fields) if (f.down === (A === 2) && f.D[a] < FAR) { const o = slide(f, a), c = link.get(o[o.length - 1]), t = ride(c, b); if (!t) continue; const n = f.D[a] + t.cost; if (n < best) { best = n; r = o.concat(t); r.cost = n; } } return r; }
+    const down = A === 2 || B === 2; let f = null, best = FAR; for (const q of fields) if (q.down === down && q.D[a] + q.D[b] < best) { best = q.D[a] + q.D[b]; f = q; } if (!f) return null; const o = slide(f, a); o.push(link.get(o[o.length - 1])); const r = o.concat(slide(f, b).reverse()); r.cost = best; return r;
+  }
   const spread = l => l.map(c => [c % GW * S, ((c / GW) | 0) * S]);
   // 길찾기 담당. 부탁을 줄 세워 두고 한 번에 정해진 만큼만 계산해서, 서버가 멈칫하지 않게 함
   class Planner {
     constructor() { const n = GW * GH; this.gs = new Float32Array(n); this.from = new Int32Array(n); this.mark = new Int32Array(n); this.shut = new Int32Array(n); this.stamp = 0; this.jobs = []; this.job = null; this.q = heap(); }
-    begin(j) { j.a = nearest(j.x0, j.z0, j.gate); j.b = nearest(j.x1, j.z1, j.gate); this.q.clear(); if (j.a < 0 || j.b < 0) return false; if (up(j.a) !== up(j.b)) { let e = j.b; const tail = []; while (free[e] === 2) { tail.unshift(e); e -= GW; } const l = free[j.a] === 1 && free[e] === 1 && ride(j.a, e); if (l) { j.o = l.concat(tail); return true; } } this.stamp++; j.bi = ri(j.b % GW); j.bj = (j.b / GW) | 0; this.mark[j.a] = this.stamp; this.gs[j.a] = 0; this.from[j.a] = -1; this.q.push(0, j.a); return true; }
+    begin(j) { j.a = nearest(j.x0, j.z0, j.gate); j.b = nearest(j.x1, j.z1, j.gate); this.q.clear(); if (j.a < 0 || j.b < 0) return false; if (lv(j.a) !== lv(j.b)) { let e = j.b; const tail = []; while (free[e] === 2) { tail.unshift(e); e -= GW; } const l = free[j.a] === 1 && free[e] === 1 && ride(j.a, e); if (l) { j.o = l.concat(tail); return true; } } this.stamp++; j.bi = ri(j.b % GW); j.bj = (j.b / GW) | 0; this.mark[j.a] = this.stamp; this.gs[j.a] = 0; this.from[j.a] = -1; this.q.push(0, j.a); return true; }
     // n칸까지만 살펴봄. 다 못 찾았으면 undefined, 길이 없으면 null
     run(j, n) {
       if (j.o) return smooth(spread(j.o), j.gate);
-      const { gs, from, mark, shut, stamp, q } = this, G = up(j.a) === up(j.b) ? fields.map(f => [f.D, f.D[j.b]]).filter(f => f[1] < FAR) : [], bi = j.bi, bj = j.bj, h = k => { const dx = Math.abs(ri(k % GW) - bi), dz = Math.abs(((k / GW) | 0) - bj); let r = Math.max(dx, dz) + .41 * Math.min(dx, dz); for (const [D, e] of G) { const v = Math.abs(D[k] - e); if (v > r && D[k] < FAR) r = v; } return r * 1.25; };
+      const { gs, from, mark, shut, stamp, q } = this, G = lv(j.a) === lv(j.b) ? fields.map(f => [f.D, f.D[j.b]]).filter(f => f[1] < FAR) : [], bi = j.bi, bj = j.bj, h = k => { const dx = Math.abs(ri(k % GW) - bi), dz = Math.abs(((k / GW) | 0) - bj); let r = Math.max(dx, dz) + .41 * Math.min(dx, dz); for (const [D, e] of G) { const v = Math.abs(D[k] - e); if (v > r && D[k] < FAR) r = v; } return r * 1.25; };
       while (q.n) { if (n-- <= 0) return undefined; const k = q.pop(); if (k === j.b) { const o = []; for (let c = k; c >= 0; c = from[c]) o.push(c); return smooth(spread(o.reverse()), j.gate); } if (shut[k] === stamp) continue; shut[k] = stamp;
         const lk = link.get(k); if (lk !== undefined && (mark[lk] !== stamp || gs[k] < gs[lk])) { mark[lk] = stamp; gs[lk] = gs[k]; from[lk] = k; q.push(gs[k] + h(lk), lk); }
         for (const [dx, dz, c] of DIR) { const m = k + dx + dz * GW; if (m < 0 || m >= free.length || !ok(m, j.gate) || (dx && dz && (!ok(k + dx, j.gate) || !ok(k + dz * GW, j.gate)))) continue; const g = gs[k] + c * (near[m] ? 1.7 : 1); if (mark[m] !== stamp || g < gs[m]) { mark[m] = stamp; gs[m] = g; from[m] = k; q.push(g + h(m), m); } } }
@@ -119,7 +124,7 @@ const AI = (() => {
     for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) { const k = j * GW + i, x = i * S, z = j * S; if (free[k] !== 1 || near[k]) continue; const r = W.roomAt(x, z); if (r && !['hall', 'void', 'stairs', 'lobby', 'yard'].includes(r.kind) && W.clearAt(x, .02, z)) put(STAND, r.id, [x, z]); }
     for (const p of W.tops) { const k = nearest(p[0], p[2], false); if (k < 0) continue; const x = k % GW * S, z = ((k / GW) | 0) * S; if (Math.hypot(x - p[0], z - p[2]) < 1.15 && !W.sight(x, z, p[0], p[2]).solid) put(TOPS, W.roomAt(p[0], p[2]).id, p); } }
   function pickFuses(n, last = [], random = Math.random) {
-    const mix = l => l.map(v => [random(), v]).sort((a, b) => a[0] - b[0]).map(v => v[1]), any = l => l[Math.floor(random() * l.length)], ids = mix([...TOPS.keys()]), want = [3 + Math.floor(random() * (n - 5)), 0], o = []; want[1] = n - want[0];
+    const mix = l => l.map(v => [random(), v]).sort((a, b) => a[0] - b[0]).map(v => v[1]), any = l => l[Math.floor(random() * l.length)], ids = mix([...TOPS.keys()]), want = [0, 0, random() < .3 ? 3 : 2], o = []; want[0] = Math.floor((n - want[2]) / 2 + random()); want[1] = n - want[2] - want[0];
     for (const skip of [last, []]) for (const id of ids) { const f = W.fl(TOPS.get(id)[0][0]); if (!want[f] || skip.includes(id) || o.some(q => q.room === id)) continue; want[f]--; const g = STAND.get(id), low = g && random() < .3, p = low ? any(g) : any(TOPS.get(id)); o.push({ x: p[0], y: low ? .01 : p[1], z: low ? p[1] : p[2], a: random() * 6.28, room: id }); }
     return o;
   }
@@ -153,9 +158,9 @@ const AI = (() => {
     let mvx = 0, mvz = 0, face = null; a.run = breathe(a, a.rush && a.state === 'walk' && !!a.path && !(a.hold > 0), a.amp > .3, dt);
     if (a.hold > 0) a.hold -= dt;
     else if (a.state === 'walk' && a.path) {
-      while (a.pi < a.path.length - 1 && W.fl(a.path[a.pi][0]) !== W.fl(a.x)) { a.pi++; a.best = 1e9; a.stuck = 0; }
-      const p = a.path[a.pi], dx = p[0] - a.x, dz = p[1] - a.z, d = Math.hypot(dx, dz), last = a.pi === a.path.length - 1, reach = last ? (a.next === 'fuse' ? 1.2 : a.next === 'search' ? .5 : .22) : .3;
-      if (d < reach || (last && a.next === 'fuse' && a.goal && Math.hypot(a.goal.x - a.x, a.goal.z - a.z) < 1.3)) { if (last) { a.path = null; arrive(a, G); } else { a.pi++; a.best = 1e9; a.stuck = 0; } }
+      while (a.pi < a.path.length - 1 && W.fl(a.path[a.pi][0]) !== W.fl(a.x) && W.fl(a.path[a.pi - 1][0]) !== W.fl(a.x)) { a.pi++; a.best = 1e9; a.stuck = 0; }
+      const p = a.path[a.pi], dx = W.rx(p[0]) - W.rx(a.x), dz = p[1] - a.z, d = Math.hypot(dx, dz), last = a.pi === a.path.length - 1, reach = last ? (a.next === 'fuse' ? 1.2 : a.next === 'search' ? .5 : .22) : .3;
+      if ((d < reach && W.fl(p[0]) === W.fl(a.x)) || (last && a.next === 'fuse' && a.goal && Math.hypot(a.goal.x - a.x, a.goal.z - a.z) < 1.3)) { if (last) { a.path = null; arrive(a, G); } else { a.pi++; a.best = 1e9; a.stuck = 0; } }
       else {
         const sway = Math.sin(a.clock * 1.1 + a.id * 2) * .09, want = Math.atan2(dx, -dz) + (d > 1.5 ? sway : 0); face = want; const off = Math.abs(wrap(want - a.yaw)), sp = (a.run ? 4.3 : a.pace) * (off > 1 ? .25 : off > .5 ? .65 : 1) * (last && d < .8 ? .6 : 1);
         mvx = Math.sin(want) * sp; mvz = -Math.cos(want) * sp;
