@@ -1,7 +1,7 @@
 // host.js — 게임 규칙 전부. 인터넷 서버(Cloudflare)와 혼자 하기가 이 파일을 똑같이 씁니다.
 // 누가 귀신인지는 여기만 압니다. 화면에는 그 사람 눈에 보일 만한 것만 보냅니다.
 const Host = (() => {
-  const W = typeof World !== 'undefined' ? World : require('./world.js'), AI_ = typeof AI !== 'undefined' ? AI : require('./ai.js'), Meet_ = typeof Meet !== 'undefined' ? Meet : require('./meet.js');
+  const W = typeof World !== 'undefined' ? World : require('./world.js'), AI_ = typeof AI !== 'undefined' ? AI : require('./ai.js'), Meet_ = typeof Meet !== 'undefined' ? Meet : require('./meet.js'), Habit_ = typeof Habit !== 'undefined' ? Habit : require('./habit.js');
   const STEP = .05, NEED = 8, HOLD = 2, COOL = 40, BITE = 1.75, SCENE = 2.9, MAXP = 6, MAXALL = 8, PALETTE = 9, AWAY = 12, GONE = 90, CLUES = ['shadow', 'step', 'flicker'];
   const rand = Math.random, r2 = v => Math.round(v * 100) / 100, shuffle = l => { l = l.slice(); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
   const num = v => typeof v === 'number' && Number.isFinite(v), clean = s => String(s ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, '').trim().slice(0, 10);
@@ -9,7 +9,7 @@ const Host = (() => {
   const real = (a, b) => Math.hypot(W.rx(a.x) - W.rx(b.x), a.z - b.z, W.height(a.x, a.z) - W.height(b.x, b.z)), OPEN = new Set(['hall', 'yard', 'stairs', 'lobby']);
 
   class Room {
-    constructor({ solo = false, code = '' } = {}) { this.solo = solo; this.code = code; this.players = new Map(); this.next = 1; this.phase = 'lobby'; this.ai = null; this.t = 0; this.n = 0; }
+    constructor({ solo = false, code = '', habit = null, onEnd = null } = {}) { this.habit = habit; this.onEnd = onEnd; this.solo = solo; this.code = code; this.players = new Map(); this.next = 1; this.phase = 'lobby'; this.ai = null; this.t = 0; this.n = 0; }
     get list() { return [...this.players.values()]; }
     say(p, o) { if (p.send) p.send(JSON.stringify(o)); }
     all(o) { const s = JSON.stringify(o); for (const p of this.players.values()) if (p.send) p.send(s); }
@@ -18,7 +18,7 @@ const Host = (() => {
     join(send, m = {}) {
       let p = typeof m.key === 'string' && this.list.find(q => q.key === m.key);
       if (p) { p.send = send; p.away = 0; if (p.me) p.me.human = true; }
-      else { if (this.phase !== 'lobby') { send('{"t":"busy"}'); return 0; } if (this.players.size >= MAXP) { send('{"t":"full"}'); return 0; } p = { id: this.next++, key: secret(), name: clean(m.n) || '이름 없음', send, away: 0, q: 0, me: null }; this.players.set(p.id, p); }
+      else { if (this.phase !== 'lobby') { send('{"t":"busy"}'); return 0; } if (this.players.size >= MAXP) { send('{"t":"full"}'); return 0; } p = { id: this.next++, key: secret(), name: clean(m.n) || '이름 없음', send, away: 0, q: 0, me: null, teach: m.teach !== 0 }; this.players.set(p.id, p); }
       this.say(p, { t: 'hi', key: p.key, code: this.code }); this.lobby(); if (this.phase !== 'lobby' && p.me) this.resync(p); return p.id;
     }
     leave(id) { const p = this.players.get(id); if (!p) return; this.players.delete(id); if (p.me) { p.me.human = false; p.me.player = null; } this.lobby(); this.lonely(); }
@@ -32,8 +32,8 @@ const Host = (() => {
     // ---- 판 시작 ----
     begin() {
       const hs = this.list.filter(p => p.send), k = this.students(), n = hs.length + k + 1; if (hs.length + k < 2) return false; for (const p of this.list) if (!p.send) this.players.delete(p.id);
-      const spot = shuffle([...Array(n).keys()]).map(i => ({ x: 25 + (i % 4) * 1.9, z: 32 + Math.floor(i / 4) * 1.7 })); this.people = [...Array(n).keys()].map(i => { const a = AI_.create(i, null, spot[i].x, spot[i].z); a.yaw = rand() - .5; a.human = false; a.player = null; a.put = 0; return a; });
-      hs.forEach((p, i) => { p.me = this.people[i]; p.me.human = true; p.me.player = p; p.name0 = p.name; }); const g = this.people[n - 1]; g.ghost = true; g.cd = COOL + 8; this.ghost = g;
+      const H = Habit_.model(this.habit), spot = shuffle([...Array(n).keys()]).map(i => ({ x: 25 + (i % 4) * 1.9, z: 32 + Math.floor(i / 4) * 1.7 })); this.people = [...Array(n).keys()].map(i => { const a = AI_.create(i, null, spot[i].x, spot[i].z, H); a.yaw = rand() - .5; a.human = false; a.player = null; a.put = 0; return a; });
+      hs.forEach((p, i) => { p.me = this.people[i]; p.me.human = true; p.me.player = p; p.watch = p.teach ? new Habit_.Watch() : null; p.body = p.me.yaw; }); this.stat = { h: hs.length, a: k, kill: 0, meet: 0, hit: 0, miss: 0 }; const g = this.people[n - 1]; g.ghost = true; g.cd = COOL + 8; this.ghost = g;
       this.clue = CLUES[Math.floor(rand() * 3)]; this.fuses = W.pickFuses(NEED).map((f, i) => ({ id: i, ...f, got: false })); this.fid = NEED; this.bodies = []; this.bid = 0; this.scenes = []; this.known = new Set(); this.steps = []; this.placed = 0; this.gate = false; this.gateT = 0; this.app = null; this.appNext = 35 + rand() * 20; this.t = 0; this.n = 0; this.M = null; this.phase = 'play'; this.log = [];
       const self = this; this.G = { get people() { return self.people; }, get fuses() { return self.fuses; }, get bodies() { return self.bodies; }, cooldown: COOL, need: NEED, get placed() { return self.placed; }, maxCarry: HOLD, get gateOpen() { return self.gate; }, get app() { return self.app; }, on: (e, a, b) => self.on(e, a, b) };
       for (const p of hs) { // 사람마다 번호와 색이 다름. 0번은 언제나 자기 자신
@@ -53,19 +53,23 @@ const Host = (() => {
       if (this.phase === 'play') { if (m.t === 'p') this.moved(p, a, m); else if (m.t === 'act' && !a.gone) this.act(p, a, m); }
       else if (this.phase === 'meet') {
         const who = Number.isInteger(m.w) ? p.order[m.w] : null, room = Number.isInteger(m.r) && W.ROOMS[m.r] && W.ROOMS[m.r].kind !== 'void' ? m.r : null;
-        if (m.t === 'say' && !a.gone && typeof m.k === 'string' && Object.hasOwn(Meet_.KINDS, m.k) && this.t - p.sayT > .8) { const need = Meet_.KINDS[m.k].need; if ((need.includes('who') && (!who || !this.M.people.includes(who) || who === a)) || (need.includes('room') && room === null)) return; p.sayT = this.t; this.M.say(a, m.k, { ...(need.includes('who') ? { who } : {}), ...(need.includes('room') ? { room } : {}) }); }
-        else if (m.t === 'vote' && !a.gone && (m.w === -1 || (who && who !== a && this.M.people.includes(who)))) this.M.vote(a, m.w === -1 ? null : who);
+        if (m.t === 'say' && !a.gone && typeof m.k === 'string' && Object.hasOwn(Meet_.KINDS, m.k) && this.t - p.sayT > .8) { const need = Meet_.KINDS[m.k].need; if ((need.includes('who') && (!who || !this.M.people.includes(who) || who === a)) || (need.includes('room') && room === null)) return; p.sayT = this.t; p.watch?.said(this.M.t); this.M.say(a, m.k, { ...(need.includes('who') ? { who } : {}), ...(need.includes('room') ? { room } : {}) }); }
+        else if (m.t === 'vote' && !a.gone && (m.w === -1 || (who && who !== a && this.M.people.includes(who)))) { if (!this.M.votes.has(a)) p.watch?.voted(this.M.t); this.M.vote(a, m.w === -1 ? null : who); }
         else if (m.t === 'go' && this.M.done && !a.gone) { p.go = true; if (this.list.every(q => !q.send || !q.me || q.me.gone || q.go)) this.after = 0; }
       }
     }
     // 움직임은 화면에서 먼저 계산하고, 서버는 너무 빠르거나 벽 속이면 되돌림
     moved(p, a, m) {
-      if (m.q !== p.q || a.gone || !a.human || !num(m.x) || !num(m.z) || !num(m.y)) return; const now = this.t, dt = Math.min(1, now - (p.pt ?? now) + .08), fix = () => { p.q++; this.say(p, { t: 'tp', x: r2(a.x), z: r2(a.z), q: p.q }); };
+      if (m.q !== p.q || a.gone || !a.human || !num(m.x) || !num(m.z) || !num(m.y)) return; const now = this.t, gap = Math.min(1, now - (p.pt ?? now)), dt = Math.min(1, gap + .08), fix = () => { p.q++; this.say(p, { t: 'tp', x: r2(a.x), z: r2(a.z), q: p.q }); };
       const d = Math.hypot(W.rx(m.x) - W.rx(a.x), m.z - a.z); p.slack = Math.min(1.2, (p.slack ?? .6) + dt * 4.75) - d; if (p.slack < -.6) { p.slack = .3; return fix(); }
       if (W.fl(m.x) !== W.fl(a.x) && !W.stairAt(m.x, m.z)) return fix(); const c = W.collide(m.x, m.z, .2, this.gate); if (Math.hypot(c[0] - m.x, c[1] - m.z) > .2 || (m.z < 37.8 && !W.roomAt(m.x, m.z))) return fix();
-      p.pt = now; const run = m.r === 1; a.stride += d * (run ? .775 : .975); const ft = Math.floor(a.stride + .25); if (ft !== a.foot) { a.foot = ft; if (d > .01) this.on('step', a); } a.x = m.x; a.z = m.z; a.yaw = m.y; a.head = 0; a.run = run; a.torch = m.l === 1; a.clock = now;
+      p.pt = now; const run = m.r === 1; a.stride += d * (run ? .775 : .975); const ft = Math.floor(a.stride + .25); if (ft !== a.foot) { a.foot = ft; if (d > .01) this.on('step', a); } p.watch?.move(gap, d, m.y, run, m.l === 1); this.pose(a, p, W.rx(m.x) - W.rx(a.x), m.z - a.z, d, Math.max(.05, gap), m.y); a.x = m.x; a.z = m.z; a.run = run; a.torch = m.l === 1; a.clock = now;
       const id = W.idAt(a.x, a.z), tr = a.trail[a.trail.length - 1]; if (!tr || tr.id !== id) { a.trail.push({ id, t0: now, t1: now }); if (a.trail.length > 14) a.trail.shift(); } else tr.t1 = now;
       if (this.gate && a.z > 38.3) this.escape(a);
+    }
+    // 사람의 몸은 걷는 방향으로, 고개는 보는 방향으로 돌림. AI와 움직이는 모습이 같아야 티가 안 남
+    pose(a, p, dx, dz, d, dt, view) {
+      const wrap = v => Math.atan2(Math.sin(v), Math.cos(v)); let want = p.body; if (d / dt > .5) { want = Math.atan2(dx, -dz); if (Math.abs(wrap(want - view)) > 1.9) want += Math.PI; } const off = wrap(view - want); if (Math.abs(off) > 1.2) want = view - Math.sign(off) * 1.2; const w = wrap(want - p.body); p.body += Math.max(-7 * dt, Math.min(7 * dt, w)); a.yaw = p.body; a.head = Math.max(-1.25, Math.min(1.25, wrap(view - p.body))); p.view = view;
     }
     act(p, a, m) {
       if (m.k === 'pick') { const f = this.fuses.find(f => f.id === m.i); if (f && !f.got && a.carry < HOLD && !this.gate && real(a, f) < 2.6) { f.got = true; a.carry++; this.all({ t: 'fu', i: f.id }); } }
@@ -82,7 +86,7 @@ const Host = (() => {
     sees(p, x, z) { const a = p.me; if (a.gone) return true; const f = W.fl(x) === W.fl(a.x); if (f) return Math.hypot(x - a.x, z - a.z) < 7 || !W.sight(a.x, a.z, x, z).solid; const r = W.roomAt(a.x, a.z), q = W.roomAt(x, z); return !!(r && q && OPEN.has(r.kind) && OPEN.has(q.kind)); }
     spill(n, x, z, yaw) { const l = Array.from({ length: n }, (_, k) => ({ id: this.fid++, x: x + Math.cos(yaw) * (.6 + k * .18), y: .01, z: z - Math.sin(yaw) * (.6 + k * .18), a: k + yaw, got: false })); if (!l.length) return; this.fuses.push(...l); this.all({ t: 'fa', f: l.map(f => [f.id, r2(f.x), f.y, r2(f.z), r2(f.a)]) }); }
     kill(by, who) {
-      const { x, z } = who; let yaw = 0, bs = -9; for (let k = 0; k < 12; k++) { const a = k / 12 * 6.283, hx = x - Math.sin(a) * 1.25, hz = z - Math.cos(a) * 1.25, c = W.collide(hx, hz, .3, this.gate), s = 1 - Math.hypot(c[0] - hx, c[1] - hz) - W.sight(x, z, hx, hz).solid * 3 + rand() * .05; if (s > bs) { bs = s; yaw = a; } }
+      this.stat.kill++;       const { x, z } = who; let yaw = 0, bs = -9; for (let k = 0; k < 12; k++) { const a = k / 12 * 6.283, hx = x - Math.sin(a) * 1.25, hz = z - Math.cos(a) * 1.25, c = W.collide(hx, hz, .3, this.gate), s = 1 - Math.hypot(c[0] - hx, c[1] - hz) - W.sight(x, z, hx, hz).solid * 3 + rand() * .05; if (s > bs) { bs = s; yaw = a; } }
       const s = { by, who, x, z, t: 0, bit: false, look: 0, n: who.carry, body: { id: this.bid++, who, x: x - Math.sin(yaw) * .3, z: z - Math.cos(yaw) * .3, fx: x, fz: z, yaw, torch: who.torch } }; this.scenes.push(s); by.torch = false; by.hold = SCENE; who.carry = 0; who.put = 0; who.dead = who.gone = true; this.watch(s);
       for (const p of this.list) if (p.send && p.me) { const mine = p.me === who; if (mine || this.sees(p, x, z)) { p.seen.add(s.body.id); this.say(p, { t: 'kl', k: p.idx.get(by), v: p.idx.get(who), x: r2(x), z: r2(z), kx: r2(by.x), kz: r2(by.z), b: this.corpse(p, s.body) }); } }
     }
@@ -101,7 +105,7 @@ const Host = (() => {
     // ---- 회의 ----
     report(by, body) {
       if (this.phase !== 'play' || this.gate) return; for (const s of this.scenes) { if (!s.bit) this.bite(s); s.by.torch = true; } this.scenes = []; this.judge(); if (this.phase !== 'play') return;
-      this.fresh = this.bodies.map(b => b.who); for (const w of this.fresh) this.known.add(w); this.bodies = []; this.app = null; this.repBy = by; this.repBody = body; this.phase = 'meet'; this.after = null; for (const a of this.people) a.put = 0;
+      this.fresh = this.bodies.map(b => b.who); for (const w of this.fresh) this.known.add(w); this.bodies = []; this.app = null; this.repBy = by; this.repBody = body; this.phase = 'meet'; this.stat.meet++; this.after = null; for (const p of this.list) p.watch?.meeting(); for (const a of this.people) a.put = 0;
       for (const p of this.list) p.go = false; const people = this.people.filter(a => !a.gone);
       this.M = Meet_.create({ people, by, victim: body.who, room: W.idAt(body.fx, body.fz), on: (e, d) => { if (e === 'say') { for (const p of this.list) if (p.me && p.send) this.say(p, this.line(p, d)); } else if (e === 'vote') { for (const p of this.list) if (p.me && p.send) this.say(p, { t: 'voted', i: p.idx.get(d) }); } else if (e === 'end') this.verdict(d); } });
       for (const p of this.list) if (p.me && p.send) this.say(p, this.meetFor(p));
@@ -109,23 +113,23 @@ const Host = (() => {
     line(p, m) { return { t: 'say', f: p.idx.get(m.from), k: m.kind, ...(m.who ? { w: p.idx.get(m.who) } : {}), ...(m.room !== undefined ? { r: m.room } : {}) }; }
     meetFor(p) { return { t: 'meet', by: p.idx.get(this.repBy), v: p.idx.get(this.repBody.who), r: this.M.room, a: this.M.people.map(a => p.idx.get(a)), fresh: this.fresh.map(a => p.idx.get(a)), left: r2(this.M.left) }; }
     verdict(r) {
-      const o = r.out; this.after = 7; this.outNow = o; if (o) { this.known.add(o); const n = o.carry; o.carry = 0; o.dead = o.gone = true; this.spill(n, 26.2, 31.4, 0); }
+      const o = r.out; this.after = 7; this.outNow = o; if (o) { this.stat[o.ghost ? 'hit' : 'miss']++; this.known.add(o); const n = o.carry; o.carry = 0; o.dead = o.gone = true; this.spill(n, 26.2, 31.4, 0); }
       for (const p of this.list) if (p.me && p.send) this.say(p, { t: 'res', o: o ? p.idx.get(o) : -1, g: o && o.ghost ? 1 : 0, c: [...r.counts].map(([a, n]) => [p.idx.get(a), n]), tie: r.tie ? 1 : 0 });
     }
     disperse() {
       const o = this.outNow; this.outNow = null; this.M = null; this.phase = 'play'; if (o && o.ghost) return this.end('vote'); const l = shuffle(this.people.filter(a => !a.gone));
       l.forEach((a, i) => { const q = i / l.length * 6.283, R = l.length > 6 ? 2.3 : 2, x = 28 + Math.sin(q) * R, z = 33.7 + Math.cos(q) * R; AI_.regroup(a, x, z, 28, 33.7, COOL * 1.1); });
-      for (const p of this.list) if (p.me && p.send) { p.q++; p.lin.clear(); p.slack = .6; this.say(p, { t: 'back', x: r2(p.me.x), z: r2(p.me.z), y: r2(p.me.yaw), q: p.q, dead: p.me.dead ? 1 : 0, known: [...this.known].map(a => p.idx.get(a)) }); } this.appNext = Math.max(this.appNext, 12); this.judge();
+      for (const p of this.list) if (p.me && p.send) { p.q++; p.lin.clear(); p.slack = .6; p.body = p.me.yaw; this.say(p, { t: 'back', x: r2(p.me.x), z: r2(p.me.z), y: r2(p.me.yaw), q: p.q, dead: p.me.dead ? 1 : 0, known: [...this.known].map(a => p.idx.get(a)) }); } this.appNext = Math.max(this.appNext, 12); this.judge();
     }
 
     // ---- 없는 색 아바타: 산 사람 한 명을 골라 그 근처에 잠깐 세움. 근처에 있던 모두가 같은 것을 봄 ----
     haunt(dt) {
       const A = this.app, ps = this.list.filter(p => p.me && !p.me.gone && p.send).map(p => p.me);
       if (!A) { if ((this.appNext -= dt) > 0 || this.gate || !ps.length) return; this.appNext = .4; const m = ps[Math.floor(rand() * ps.length)], here = W.roomAt(m.x, m.z); let best = null, bs = -1;
-        for (let i = 0; i < 30; i++) { const an = m.yaw + (rand() < .5 ? -1 : 1) * .52 * (.35 + rand() * .65), d = 7.5 + rand() * 10, x = m.x + Math.sin(an) * d, z = m.z - Math.cos(an) * d, r = W.roomAt(x, z); if (!r || r.kind === 'void' || r.kind === 'stairs') continue; const c = W.collide(x, z, .36); if (Math.hypot(c[0] - x, c[1] - z) > .02 || W.hidden(m.x, m.z, x, z)) continue; const s = rand() + (r.kind === 'yard' ? .5 : 0) + (r.kind === 'hall' ? .4 : 0) + (r !== here ? .3 : 0); if (s > bs) { bs = s; best = { x, z }; } }
+        for (let i = 0; i < 30; i++) { const an = (m.player.view ?? m.yaw) + (rand() < .5 ? -1 : 1) * .52 * (.35 + rand() * .65), d = 7.5 + rand() * 10, x = m.x + Math.sin(an) * d, z = m.z - Math.cos(an) * d, r = W.roomAt(x, z); if (!r || r.kind === 'void' || r.kind === 'stairs') continue; const c = W.collide(x, z, .36); if (Math.hypot(c[0] - x, c[1] - z) > .02 || W.hidden(m.x, m.z, x, z)) continue; const s = rand() + (r.kind === 'yard' ? .5 : 0) + (r.kind === 'hall' ? .4 : 0) + (r !== here ? .3 : 0); if (s > bs) { bs = s; best = { x, z }; } }
         if (best) this.app = { ...best, a: Math.atan2(m.x - best.x, -(best.z - m.z)), t: 0, life: 2.2 + rand(), lit: 0, slide: rand() < .45 ? (rand() < .5 ? -.5 : .5) : 0 }; return; }
       A.t += dt; if (A.slide) { [A.x, A.z] = W.collide(A.x + Math.cos(A.a) * A.slide * dt, A.z - Math.sin(A.a) * A.slide * dt, .36); }
-      let near = false; for (const m of ps) { const dx = A.x - m.x, dz = A.z - m.z, d = Math.hypot(dx, dz); if (d < 5) near = true; if (m.torch && d < 13 && (dx * Math.sin(m.yaw) - dz * Math.cos(m.yaw)) / d > .982) A.lit += dt; }
+      let near = false; for (const m of ps) { const dx = A.x - m.x, dz = A.z - m.z, d = Math.hypot(dx, dz); if (d < 5) near = true; if (m.torch && d < 13 && (dx * Math.sin(m.player.view ?? m.yaw) - dz * Math.cos(m.player.view ?? m.yaw)) / d > .982) A.lit += dt; }
       if (A.t > A.life || A.lit > .35 || near) { this.app = null; this.appNext = 60 + rand() * 60 + (rand() < .2 ? 70 : 0); }
     }
 
@@ -153,6 +157,8 @@ const Host = (() => {
 
     // ---- 끝: 이때 처음으로 누가 누구였는지 알려 줌 ----
     end(how) {
+      let H = null; for (const p of this.list) if (p.watch && p.watch.h.sec > 20) { H = Habit_.merge(H, p.watch.h); p.watch = null; } if (H) this.habit = Habit_.merge(this.habit, H);
+      if (this.onEnd) this.onEnd({ habit: H, stat: { ...this.stat, how, clue: this.clue, t: Math.round(this.t), fuse: this.placed } });
       const g = this.ghost, out = this.people.filter(a => !a.ghost && !a.dead && (how === 'vote' || a.gone)).length; this.phase = 'lobby'; this.M = null;
       for (const p of this.list) { if (!p.me) continue; const mine = how === 'vote' ? 'vote' : how === 'escape' ? (p.me.gone && !p.me.dead ? 'out' : 'others') : p.me.dead ? 'dead' : 'last'; this.say(p, { t: 'end', how: mine, g: p.idx.get(g), clue: this.clue, n: out, tm: Math.round(this.t), l: p.order.map((a, i) => [i, a.ghost ? 2 : a.player || a.human ? 0 : 1, a.player ? a.player.name : '', a.dead ? (this.known.has(a) || a.dead ? 1 : 0) : a.gone ? 2 : 0]) }); }
       for (const p of this.list) { p.me = null; } this.people = []; this.last = how; this.lobby();

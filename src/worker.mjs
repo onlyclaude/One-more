@@ -1,15 +1,19 @@
 // 인터넷 서버(Cloudflare Workers). 방 하나마다 Room이 하나씩 생기고, 규칙은 public/host.js를 그대로 쓴다.
 import Host from '../public/host.js';
+import Habit from '../public/habit.js';
 
 const NEAR = { locationHint: 'apac-ne' };                 // 한국, 일본 쪽에 방을 만들어 달라는 부탁
 const CODE = /^\d{4}$/;
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const roomOf = (env, code) => env.ROOMS.get(env.ROOMS.idFromName(code), NEAR);
+const noteOf = env => env.NOTES.get(env.NOTES.idFromName('all'), NEAR);
 
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.pathname === '/api/health') return json({ game: 'one-more' });
+    // 모인 판 기록(숫자만). 난이도를 맞출 때 본다
+    if (url.pathname === '/api/stats') return json(env.NOTES ? await (await noteOf(env).fetch('https://note/stats')).json() : { rounds: 0 });
     // 방 만들기: 비어 있는 번호를 찾아 잠시 맡아 둔다
     if (url.pathname === '/api/new') {
       if (req.method !== 'POST') return json({ error: 'method' }, 405);
@@ -35,8 +39,11 @@ export default {
 // 빈 방 유지, 조용한 연결을 끊긴 것으로 보는 시간, 들어온다는 말이 없을 때 끊는 시간, 1초에 받을 최대 메시지
 const HOLD = 90000, SILENT = 9000, GREET = 5000, FLOOD = 60, STEP = Host.STEP * 1000;
 export class Room {
-  constructor() { this.game = null; this.code = ''; this.keep = 0; this.timer = null; this.socks = new Map(); }
-  open() { this.game = new Host.Room({ code: this.code }); }
+  constructor(ctx, env) { this.env = env; this.habit = null; this.game = null; this.code = ''; this.keep = 0; this.timer = null; this.socks = new Map(); }
+  open() { this.game = new Host.Room({ code: this.code, habit: this.habit, onEnd: r => this.note(r) }); this.learn(); }
+  // 지금까지 모인 습관을 받아 온다. 못 받아도 원래 습관으로 그냥 진행한다
+  async learn() { if (!this.env?.NOTES) return; try { this.habit = (await (await noteOf(this.env).fetch('https://note/habit')).json()).habit; if (this.game && this.game.phase === 'lobby') this.game.habit = this.habit; } catch { } }
+  async note(r) { if (!this.env?.NOTES) return; try { await noteOf(this.env).fetch(new Request('https://note/add', { method: 'POST', body: JSON.stringify(r) })); await this.learn(); } catch { } }
   alive() { return this.socks.size > 0 || Date.now() < this.keep; }
   async fetch(req) {
     const url = new URL(req.url);
@@ -66,5 +73,18 @@ export class Room {
   run() {
     if (this.timer) return; let last = Date.now(), acc = 0;
     this.timer = setInterval(() => { const now = Date.now(); acc += Math.min(250, now - last); last = now; while (acc >= STEP) { acc -= STEP; this.game.step(); } for (const s of [...this.socks.values()]) if (now - s.seen > SILENT) this.drop(s); }, STEP);
+  }
+}
+
+// 모든 방이 함께 쓰는 공책 하나. 걷고 멈추는 습관과 판 결과를 합친 숫자만 있고, 이름이나 위치는 없다
+export class Notes {
+  constructor(ctx) { this.db = ctx.storage; }
+  async fetch(req) {
+    const op = new URL(req.url).pathname;
+    if (op === '/habit') return json({ habit: await this.db.get('habit') || null });
+    if (op === '/add') { const r = await req.json(); if (r.habit) await this.db.put('habit', Habit.merge(await this.db.get('habit'), r.habit)); const l = await this.db.get('rounds') || []; l.push(r.stat); await this.db.put('rounds', l.slice(-300)); return json({ ok: 1 }); }
+    const l = await this.db.get('rounds') || [], h = await this.db.get('habit') || Habit.fresh(), n = l.length || 1, avg = f => Math.round(l.reduce((s, r) => s + f(r), 0) / n * 10) / 10, by = {}; for (const r of l) { const k = `${r.h}+${r.a}`, b = by[k] ||= { rounds: 0, ghost: 0, sec: 0 }; b.rounds++; if (r.how === 'ghost') b.ghost++; b.sec += r.t; }
+    for (const k in by) by[k].sec = Math.round(by[k].sec / by[k].rounds);
+    return json({ rounds: l.length, ghostWin: l.filter(r => r.how === 'ghost').length, voteWin: l.filter(r => r.how === 'vote').length, escape: l.filter(r => r.how === 'escape').length, sec: avg(r => r.t), kills: avg(r => r.kill), meets: avg(r => r.meet), rightVotes: l.reduce((s, r) => s + r.hit, 0), wrongVotes: l.reduce((s, r) => s + r.miss, 0), people: by, learnedMinutes: Math.round(h.sec / 60), runShare: Math.round(h.run / (h.move || 1) * 100), darkShare: Math.round(h.off / (h.sec || 1) * 100) });
   }
 }

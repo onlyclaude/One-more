@@ -5,8 +5,9 @@ class Sock { constructor() { this.L = {}; this.dead = false; this.q = []; this.o
   send(d) { if (this.dead) throw new Error('closed'); if (!this.mute) setTimeout(() => this.peer.fire('message', { data: d }), 15 + Math.random() * 25); } close(code = 1000, reason = '') { if (this.dead) return; this.dead = this.peer.dead = true; setTimeout(() => { this.peer.fire('close', { code, reason }); this.fire('close', { code, reason }); }, 5); } }
 globalThis.WebSocketPair = class { constructor() { this[0] = new Sock(); this[1] = new Sock(); this[0].peer = this[1]; this[1].peer = this[0]; } };
 const Real = Response; globalThis.Response = class extends Real { constructor(b, i = {}) { super(b, i.status === 101 ? { ...i, status: 200 } : i); if (i.webSocket) this.webSocket = i.webSocket; } };
-const { default: worker, Room } = await import('../src/worker.mjs');
-const rooms = new Map(), env = { ROOMS: { idFromName: n => n, get(n, o) { assert.equal(o.locationHint, 'apac-ne'); if (!rooms.has(n)) rooms.set(n, new Room()); const r = rooms.get(n); return { fetch: q => r.fetch(typeof q === 'string' ? new Request(q) : q) }; } } };
+const { default: worker, Room, Notes } = await import('../src/worker.mjs');
+const box = new Map(), note = new Notes({ storage: { get: async k => structuredClone(box.get(k)), put: async (k, v) => void box.set(k, structuredClone(v)) } });
+const rooms = new Map(), env = { ROOMS: { idFromName: n => n, get(n, o) { assert.equal(o.locationHint, 'apac-ne'); if (!rooms.has(n)) rooms.set(n, new Room(null, env)); const r = rooms.get(n); return { fetch: q => r.fetch(typeof q === 'string' ? new Request(q) : q) }; } }, NOTES: { idFromName: n => n, get: () => ({ fetch: q => note.fetch(typeof q === 'string' ? new Request(q) : q) }) } };
 const call = (p, h = {}, method = 'GET') => worker.fetch({ url: 'https://game.test' + p, method, headers: new Headers(h) }, env), wait = ms => new Promise(r => setTimeout(r, ms));
 const plug = async (b, code, q = '') => { const s = (await call('/ws/' + code + q, { upgrade: 'websocket', origin: 'https://game.test' })).webSocket; b.s = s; b.closed = null; s.accept(); s.addEventListener('message', e => { if (b.s === s) b.recv(e.data); }); s.addEventListener('close', e => { if (b.s === s) b.closed = e; }); s.send(JSON.stringify({ t: 'join', n: b.name, key: b.key })); return b; };
 const make = n => { const b = new Bot(d => { try { b.s.send(d); } catch { } }, n); return b; }, play = async (l, ms) => { const t0 = performance.now(); let t = t0; while (performance.now() - t0 < ms) { await wait(16); const n = performance.now(); for (const b of l) b.step((n - t) / 1000); t = n; } };
@@ -26,4 +27,7 @@ const old = P[4].s; let end; old.addEventListener('close', e => end = e); await 
 // 이상한 말은 무시
 for (const bad of ['{', '[]', 'null', '{"t":"p","x":"a"}', '{"t":"act","k":"pick","i":"__proto__"}', '{"t":"say","k":"constructor"}', '{"t":"vote","w":99}', '{"t":"p","x":1e999}']) P[5].s.send(bad); await wait(200); assert.ok(room.timer); console.log('이상한 말 무시');
 for (let i = 0; i < 120; i++) P[5].s.send('{"t":"ping","a":1}'); await wait(250); assert.equal(room.game.players.size, 5); console.log('메시지 폭탄 차단');
+// 판이 끝나면 습관과 결과가 숫자로만 공책에 남음
+const g = room.game; if (g.phase !== 'lobby') { for (const p of g.list) if (p.watch) p.watch.h.sec += 60; if (g.phase === 'meet') { g.M.left = 0; await wait(200); g.after = 0; await wait(200); } if (g.phase === 'play') { g.scenes = []; g.end('escape'); } } await wait(200);
+const st = await (await call('/api/stats')).json(); assert.equal(st.rounds, 1); assert.ok(st.learnedMinutes >= 1); assert.ok(!/사람\d|key|"x"/.test(JSON.stringify([...box]))); console.log('판 기록과 습관 저장, 이름 없음', JSON.stringify(st).slice(0, 120));
 for (const b of P) b.s.close(1006, ''); await wait(200); assert.equal(room.timer, null); console.log('아무도 없으면 서버가 쉼'); process.exit(0);

@@ -29,10 +29,10 @@ const AI = (() => {
   // ---- 방마다 살펴볼 자리 ----
   const POINTS = new Map(W.ROOMS.filter(r => r.kind !== 'hall' && r.kind !== 'void').map(r => { const p = W.SPOTS.filter(s => W.roomAt(s[0], s[2]) === r).map(s => [s[0], s[2]]); if (r.kind === 'lobby') p.push([24.6, 33], [31, 32]); return [r.id, p]; }));
 
-  function create(id, color, x, z) {
+  function create(id, color, x, z, habit = null) {
     return { id, color, x, z, yaw: rr(-.5, .5), head: 0, vx: 0, vz: 0, path: null, pi: 0, state: 'idle', wait: rr(.6, 3.5), lookT: 0, lookAt: 0, carry: 0, torch: true, stride: 0, foot: 0, amp: 0, run: false, seen: new Map(), greet: new Map(), next: null, stuck: 0, think: 0, pause: rr(5, 14), scared: 0, gone: false,
       // 성격: 걸음 속도, 꼼꼼함, 겁, 사람을 따라다니는 정도
-      pace: rr(2.0, 2.45), care: rr(.45, .95), fear: rand(), social: rand(), busy: false, clock: 0,
+      habit, pace: rand() < .75 ? 2.3 : rr(1.9, 2.3), care: rr(.45, .95), fear: rand(), social: rand(), busy: false, clock: 0,
       // 귀신일 때만 씀. fake: 들고 있는 척하는 퓨즈 수
       ghost: false, dead: false, cd: 0, prey: null, hunt: 0, fake: 0, skip: new Set(), witness: null, shock: null,
       // 회의에서 말할 기억: 누구를 어디서 봤는지, 내가 어디를 지나왔는지
@@ -77,7 +77,7 @@ const AI = (() => {
     const have = a.ghost ? a.fake : a.carry; if (have && (have >= G.maxCarry || held >= left || rand() < .4)) return go(a, G, W.PANEL.x - rr(.5, 1.1), W.PANEL.z + rr(-.45, .3), rand() < .3, 'panel');
     if (rand() < .05 + a.social * .1) { const o = G.people.filter(p => p !== a && !p.gone && Math.hypot(p.x - a.x, p.z - a.z) < 14).sort(() => rand() - .5)[0]; if (o) { a.follow = { who: o, t: rr(4, 10) }; return go(a, G, o.x, o.z, false, 'follow'); } }
     const id = chooseRoom(a, G), pts = POINTS.get(id).slice().sort(() => rand() - .5), n = 1 + (rand() < a.care ? 1 : 0), r = W.ROOMS[id]; a.room = id; a.todo = pts.slice(0, n); if (rand() < .4) a.todo.push([rr(r.x0 + 1, r.x1 - 1), rr(r.z0 + 1, r.z1 - 1)]);
-    const p = a.todo.shift(); go(a, G, p[0], p[1], rand() < .16, 'search');
+    const p = a.todo.shift(); go(a, G, p[0], p[1], rand() < (a.habit ? a.habit.run(.16) : .16), 'search');
   }
   function arrive(a, G) {
     const n = a.next; a.next = null; a.state = 'idle'; a.run = false;
@@ -118,11 +118,11 @@ const AI = (() => {
       const p = a.path[a.pi], dx = p[0] - a.x, dz = p[1] - a.z, d = Math.hypot(dx, dz), last = a.pi === a.path.length - 1, reach = last ? (a.next === 'fuse' ? 1.2 : a.next === 'search' ? .5 : .22) : .3;
       if (d < reach || (last && a.next === 'fuse' && a.goal && Math.hypot(a.goal.x - a.x, a.goal.z - a.z) < 1.3)) { if (last) { a.path = null; arrive(a, G); } else { a.pi++; a.best = 1e9; a.stuck = 0; } }
       else {
-        const sway = Math.sin(a.clock * 1.1 + a.id * 2) * .09, want = Math.atan2(dx, -dz) + (d > 1.5 ? sway : 0); face = want; const off = Math.abs(wrap(want - a.yaw)), sp = (a.run ? 4.1 : a.pace) * (off > 1 ? .25 : off > .5 ? .65 : 1) * (last && d < .8 ? .6 : 1);
+        const sway = Math.sin(a.clock * 1.1 + a.id * 2) * .09, want = Math.atan2(dx, -dz) + (d > 1.5 ? sway : 0); face = want; const off = Math.abs(wrap(want - a.yaw)), sp = (a.run ? 4.3 : a.pace) * (off > 1 ? .25 : off > .5 ? .65 : 1) * (last && d < .8 ? .6 : 1);
         mvx = Math.sin(want) * sp; mvz = -Math.cos(want) * sp;
         if (d < a.best - .05) { a.best = d; a.stuck = 0; } else if ((a.stuck += dt) > 1.1) { const n = a.next, e = a.path[a.path.length - 1]; a.stuck = 0; if (rand() < .3) { a.path = null; a.state = 'idle'; a.wait = rr(.3, 1); } else go(a, G, e[0], e[1], a.run, n); }
         // 걷다가 문득 멈추거나 뒤를 돌아봄
-        if ((a.pause -= dt) < 0) { a.pause = rr(6, 20); if (!a.run && a.next !== 'fuse') { a.hold = rr(.35, 1.5); if (rand() < .3 + a.fear * .3) look(a, a.x - Math.sin(a.yaw) * 5, a.z + Math.cos(a.yaw) * 5, a.hold + .2); else if (rand() < .4) a.sweep = a.hold; } }
+        if ((a.pause -= dt) < 0) { const H = a.habit; a.pause = H ? H.every(rr(6, 20)) : rr(6, 20); if (!a.run && a.next !== 'fuse') { a.hold = H ? H.len(rr(.35, 1.5)) : rr(.35, 1.5); if (H && !a.prey && rand() < .25) a.torch = !(rand() < H.dark); if (rand() < (H ? H.back(.3 + a.fear * .3) : .3 + a.fear * .3)) look(a, a.x - Math.sin(a.yaw) * 5, a.z + Math.cos(a.yaw) * 5, a.hold + .2); else if (rand() < .4) a.sweep = a.hold; } }
       }
     } else if (a.state === 'arrive') arrive(a, G);
     else if (a.state === 'strike') strike(a, dt, G);

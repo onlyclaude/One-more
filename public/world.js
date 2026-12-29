@@ -612,6 +612,7 @@ const World = (() => {
     if (dz) for (let z = Math.ceil(Math.min(z0, z1)); z <= Math.max(z0, z1); z++) hit(edges.get('h' + z + ':' + Math.floor(x0 + (z - z0) / dz * dx)));
     return r;
   }
+  const edge = (a, line, k) => edges.get(a + line + ':' + k);
   const hidden = (x0, z0, x1, z1) => { if (sight(x0, z0, x1, z1).solid) return true; const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / .3); for (let k = 1; k < n; k++) { const x = x0 + (x1 - x0) * k / n, z = z0 + (z1 - z0) * k / n; if (tall.some(b => x > b[0] && x < b[2] && z > b[1] && z < b[3])) return true; } return false; };
   const surface = (x, z) => { const r = roomAt(x, z), k = r ? r.kind : 'yard'; return k === 'yard' ? 'dirt' : WOODEN.includes(k) ? 'wood' : k === 'toilet' || k === 'cafe' ? 'tile' : 'stone'; };
   // 퓨즈가 놓일 수 있는 자리 [x, 높이, z]
@@ -629,7 +630,7 @@ const World = (() => {
     }
     return { v, idx, parts };
   }
-  const api = { gateOpen: false, OFF, H2, fl, rx, dist, height, stairAt, STAIRS, PANEL, SPOTS, pickFuses, sight, hidden, surface, W, H, CEIL, ROOMS, DOORS, L, signNames, lights, footprints, colliders, STATUE, idAt, roomAt, move, collide, mesh: () => ({ solid: pack(solid), clear: pack(clear), statue: pack(statue), fuse: pack(fuse), fuseLie: pack(fuseLie), leaf: pack(leaf), chain: pack(chain), ...Object.fromEntries(Object.entries(part).map(([k, v]) => [k, pack(v)])) }), spawn: { x: 28, z: 35.2, yaw: 0 }, FL };
+  const api = { gateOpen: false, edge, OFF, H2, fl, rx, dist, height, stairAt, STAIRS, PANEL, SPOTS, pickFuses, sight, hidden, surface, W, H, CEIL, ROOMS, DOORS, L, signNames, lights, footprints, colliders, STATUE, idAt, roomAt, move, collide, mesh: () => ({ solid: pack(solid), clear: pack(clear), statue: pack(statue), fuse: pack(fuse), fuseLie: pack(fuseLie), leaf: pack(leaf), chain: pack(chain), ...Object.fromEntries(Object.entries(part).map(([k, v]) => [k, pack(v)])) }), spawn: { x: 28, z: 35.2, yaw: 0 }, FL };
   return api;
 })();
 if (typeof module !== 'undefined') module.exports = World;

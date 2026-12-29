@@ -27,7 +27,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--exit);outline-o
 #title h1{font:400 clamp(52px,11vw,124px)/1 "Song Myung","Noto Serif CJK KR",serif;margin:0 0 18px;color:#f0eddd;text-shadow:0 2px 30px #000}
 #title p{margin:0 0 24px;max-width:34em;color:#ced2c4;text-shadow:0 1px 10px #000}
 #go{background:var(--exit);color:#04150c;border:0;padding:0 28px;min-height:54px;font-size:18px}
-.btns{display:flex;flex-wrap:wrap;gap:12px}#friends{background:#0b1213c4;border:2px solid var(--exit);padding:0 28px;min-height:54px;font-size:18px}#title #only{margin:14px 0 0;font-size:14px;color:var(--dim)}
+.btns{display:flex;flex-wrap:wrap;gap:12px}#how{background:transparent;border:0;text-decoration:underline;text-underline-offset:5px;padding:0 12px;min-height:54px}#friends{background:#0b1213c4;border:2px solid var(--exit);padding:0 28px;min-height:54px;font-size:18px}#title #only{margin:14px 0 0;font-size:14px;color:var(--dim)}
 #go:hover{background:#4fdc8f}#go:disabled{background:#2a3b34;color:#a9b0a3}
 #title #keys{margin:20px 0 0;color:var(--dim);font-size:14px}
 </style>
@@ -35,13 +35,15 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--exit);outline-o
 <main id="title">
   <h1>한 명이 더 있다</h1>
   <p>야간자율학습 중에 전기가 나갔다. 학교에 남은 사람들. 그중 하나는 사람이 아니다. 퓨즈 8개를 찾아 현관 배전함에 끼우면 정문이 열린다.</p>
-  <div class="btns"><button id="go" disabled>불이 꺼지는 중</button><button id="friends" hidden>친구와 하기</button></div>
+  <div class="btns"><button id="go" disabled>불이 꺼지는 중</button><button id="friends" hidden>친구와 하기</button><button id="how">규칙 보기</button></div>
   <p id="fail" hidden>이 브라우저에서는 3D 화면을 열 수 없어요. 크롬이나 사파리 최신 버전으로 열어 주세요.</p>
   <p id="only">친구와 함께 하기는 게임 주소에서 열면 할 수 있어요.</p>
   <p id="keys">키보드는 WASD로 걷고 화살표로 둘러봐요. 태블릿은 왼쪽을 밀어 걷고 오른쪽을 밀어 둘러봐요. 이어폰을 끼면 발소리의 방향이 들려요.</p>
 </main>
 <style>
 #hud{display:none}
+#meter{position:fixed;right:12px;bottom:8px;z-index:8;background:#000a;padding:2px 9px;font-size:13px;pointer-events:none}.touch #meter{bottom:auto;top:62px}body:not([data-mode=play]) #meter{display:none}
+@media(pointer:coarse) and (min-width:800px){.touch #pad{right:30px;bottom:34px;gap:18px}.touch #pad button{width:98px;height:98px;font-size:17px}.touch #act{min-height:62px;font-size:19px;padding:0 30px}}
 [data-mode=play] #hud{display:block}
 #where{position:fixed;left:16px;top:16px;font-size:20px;font-weight:800;text-shadow:0 1px 8px #000;opacity:.8;pointer-events:none}
 #where.pop{animation:pop 2.6s ease-out}
@@ -75,6 +77,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--exit);outline-o
 #stick.on{opacity:1}
 #knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:#e9e6d688}
 </style>
+<div id="meter" hidden></div>
 <div id="hud">
   <div id="where" role="status"></div>
   <div id="goal" role="status"></div>
@@ -106,8 +109,9 @@ input[type=range]{width:100%;height:44px;accent-color:var(--exit);display:block}
 .seg button{background:#1b2725;border:1px solid var(--line);padding:0}
 .seg button[aria-pressed=true]{background:var(--exit);color:#04150c;border-color:var(--exit)}
 .flex{display:flex!important;align-items:center;justify-content:space-between}
-#gore{background:#1b2725;border:1px solid var(--line);padding:0 20px}#gore[aria-pressed=true]{background:var(--exit);color:#04150c}
-#test{width:100%;background:#1b2725;border:1px solid var(--line);font-size:15px}
+#gore,#fps,#teach{background:#1b2725;border:1px solid var(--line);padding:0 20px}#gore[aria-pressed=true],#fps[aria-pressed=true],#teach[aria-pressed=true]{background:var(--exit);color:#04150c}
+.small{font-size:14px;color:var(--dim);margin:6px 0 14px}#logText{width:100%;margin-top:8px;background:#0b1213;color:var(--ink);border:1px solid var(--line);font:13px/1.5 monospace;-webkit-user-select:text;user-select:text}
+#log,#test{width:100%;background:#1b2725;border:1px solid var(--line);font-size:15px}
 #end{position:fixed;inset:0;display:none;padding:clamp(18px,5vw,80px);background:#05090af0;overflow:auto}
 [data-mode=end] #end{display:flex}
 #end h2{font:400 clamp(38px,7vw,76px)/1.1 "Song Myung","Noto Serif CJK KR",serif;margin:0 0 22px}
@@ -127,11 +131,15 @@ input[type=range]{width:100%;height:44px;accent-color:var(--exit);display:block}
 </div></section>
 <section id="setSheet" class="sheet" aria-label="설정"><div>
   <div class="head"><h2>설정</h2><span></span><button id="closeSet">계속하기</button></div>
-  <label for="bright">밝기</label><input id="bright" type="range" min="60" max="220" step="5">
+  <label for="bright">밝기</label><input id="bright" type="range" min="40" max="220" step="5">
   <label for="look">둘러보는 속도</label><input id="look" type="range" min="40" max="220" step="5">
   <label for="vol">발소리 크기</label><input id="vol" type="range" min="0" max="200" step="5">
   <button id="test">이어폰 시험: 내 둘레를 한 바퀴 걷는 소리</button>
   <div class="row flex">피와 잡아먹는 장면<button id="gore" aria-pressed="true">켜짐</button></div>
+  <div class="row flex">화면 수 보기<button id="fps" aria-pressed="false">꺼짐</button></div>
+  <div class="row flex">AI에게 내 습관 가르치기<button id="teach" aria-pressed="true">켜짐</button></div>
+  <p class="small">걷고 멈추고 투표하는 때를 숫자로만 모아서 AI가 따라 해요. 이름이나 있던 곳은 남기지 않아요.</p>
+  <button id="log">시험 기록 복사</button><textarea id="logText" readonly hidden rows="5" aria-label="시험 기록"></textarea>
   <div class="row">화질</div>
   <div class="seg"><button data-q="auto">자동</button><button data-q="high">높음</button><button data-q="mid">보통</button><button data-q="low">낮음</button></div>
 </div></section>
@@ -190,6 +198,27 @@ input[type=range]{width:100%;height:44px;accent-color:var(--exit);display:block}
 #lSum,#lWait{color:var(--dim);margin:0 0 12px}
 #lost{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#d8382b;color:#fff;padding:8px 18px;border-radius:4px;font-weight:700;z-index:9}
 </style>
+<style>
+#help{position:fixed;inset:0;display:none;background:#070b0cf5;overflow:auto;padding:clamp(14px,3vw,34px)}
+[data-mode=help] #help{display:flex}
+#help>div{margin:auto;width:min(100%,980px)}
+#help h2{font:400 clamp(30px,5vw,46px)/1.1 "Song Myung","Noto Serif CJK KR",serif;margin:0 0 18px}
+#help ul{list-style:none;margin:0 0 20px;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+#help img{display:block;width:100%;aspect-ratio:8/5;object-fit:cover;background:#0d1516}
+#help h3{margin:10px 0 4px;font-size:18px}#help li p{margin:0;color:#c9cec0;font-size:15px}
+#helpGo{background:var(--exit);color:#04150c;border:0;padding:0 28px;min-height:54px;font-size:18px}
+@media(max-width:820px){#help ul{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:480px){#help ul{gap:14px}#help h3{font-size:16px}#help li p{font-size:14px}}
+</style>
+<section id="help" aria-label="규칙"><div>
+  <h2>살아서 나가는 법</h2>
+  <ul>
+    <li><img src="help1.jpg" alt="책상 위에서 주황빛이 나는 퓨즈"><h3>퓨즈를 찾아요</h3><p>주황빛이 도는 퓨즈가 두 층에 흩어져 있어요. 한 번에 두 개까지 들어요.</p></li>
+    <li><img src="help2.jpg" alt="퓨즈를 끼운 현관 배전함"><h3>배전함에 끼워요</h3><p>현관 배전함에 여덟 개를 끼우면 정문이 열려요. 밖으로 나가면 살아요.</p></li>
+    <li><img src="help3.jpg" alt="손전등을 든 두 사람"><h3>귀신을 의심해요</h3><p>한 명은 귀신이에요. 그림자가 없거나, 발소리가 늦거나, 손전등이 깜빡여요.</p></li>
+    <li><img src="help4.jpg" alt="쓰러진 사람 옆의 켜진 손전등"><h3>신고하고 투표해요</h3><p>쓰러진 사람을 보면 신고해요. 정해진 문장으로 이야기하고 한 명을 뽑아 쫓아내요.</p></li>
+  </ul>
+  <button id="helpGo">닫기</button>
+</div></section>
 <section id="lobby" aria-label="대기실"><div>
   <div id="lIn"><h2>친구와 하기</h2>
     <label for="nick">별명</label><input id="nick" maxlength="10" autocomplete="off">
@@ -198,7 +227,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--exit);display:block}
     <p id="lErr" role="alert"></p><button id="lBack">처음으로</button></div>
   <div id="lRoom" hidden><p style="margin:0;font-weight:700">방 번호</p><p id="lCode"></p><button id="lCopy">초대 주소 복사</button>
     <ul id="lList"></ul><div class="ai"><span>AI 학생</span><button id="aiDown" aria-label="AI 학생 줄이기">−</button><b id="lAi"></b><button id="aiUp" aria-label="AI 학생 늘리기">+</button></div>
-    <p id="lSum"></p><p id="lWait" role="status"></p><div class="btns"><button id="lGo" class="pri">시작하기</button><button id="lOut">나가기</button></div></div>
+    <p id="lSum"></p><p class="small">AI가 사람을 닮도록 걷고 멈추는 습관을 이름 없이 숫자로만 모아요. 설정에서 끌 수 있어요.</p><p id="lWait" role="status"></p><div class="btns"><button id="lGo" class="pri">시작하기</button><button id="lOut">나가기</button></div></div>
 </div></section>
 <div id="lost" role="status" hidden>다시 연결하는 중</div>
 <section id="end" aria-label="결과"><div class="endg"><div>
@@ -214,6 +243,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--exit);display:block}
 <script src="sound.js"></script>
 <script src="ai.js"></script>
 <script src="meet.js"></script>
+<script src="habit.js"></script>
 <script src="host.js"></script>
 <script src="game.js"></script>
 </body>

@@ -42,11 +42,11 @@ void main(){
  if(inMap){float m=texture(uAO,vec2(vP.x/uSize.x,(vP.z/uSize.y+lvl)*.5)).r;if(n.y>.5)ao=mix(m,1.,smoothstep(.0,.9,ly));
   if(abs(n.y)<.5&&ly<3.01)ao*=mix(.45,1.,smoothstep(0.,.4,ly))*mix(.5,1.,smoothstep(0.,.45,3.-ly));
   if(n.y<-.5&&ly>2.8)ao*=mix(.45,1.,m);}
- vec3 L=vec3(.013,.021,.031)*(outd?3.2:1.)*(.75+.25*n.y);vec3 spec=vec3(0.);float gl=vM.x,shin=mix(12.,90.,gl);
+ vec3 L=vec3(.0064,.0108,.0162)*(outd?2.9:1.)*(.75+.25*n.y);vec3 spec=vec3(0.);float gl=vM.x,shin=mix(12.,90.,gl);
  // 달빛
  float ml=dot(n,uMoonD);if(ml>0.){vec4 s=uMoonM*vec4(vP+n*.05,1.);vec3 q=s.xyz*.5+.5;float sh=1.;
   if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.&&q.z<1.){sh=0.;float e=.6/2048.;for(int i=0;i<4;i++)sh+=texture(uMoonS,vec3(q.xy+vec2(i&1,i>>1)*e*2.-e,q.z-.0007));sh*=.25;}
-  vec3 mc=vec3(.20,.33,.56)*sh;L+=mc*ml*1.25;spec+=mc*pow(max(dot(n,normalize(uMoonD+V)),0.),shin)*gl*2.;}
+  vec3 mc=vec3(.20,.33,.56)*sh;L+=mc*ml*.88;spec+=mc*pow(max(dot(n,normalize(uMoonD+V)),0.),shin)*gl*2.;}
  // 손전등
  if(uTor>0.){vec3 d=vP-uTorP;float r=length(d);d/=r;float c=dot(d,uTorD);
   if(c>.8){float a=acos(clamp(c,0.,1.));float cone=smoothstep(.50,.30,a)*.32+smoothstep(.27,.10,a)*.55+smoothstep(.13,.0,a)*.35;cone*=.93+.07*sin(a*58.);
@@ -62,10 +62,10 @@ void main(){
  for(int i=0;i<4;i++){vec4 b=uLB[i];vec2 p=lp-n.xz*.02;if(p.x<b.x||p.y<b.y||p.x>b.z||p.y>b.w)continue;vec3 d=uLP[i].xyz-vP;float r=length(d);float f=clamp(1.-r/uLP[i].w,0.,1.);if(f<=0.)continue;d/=r;
   vec3 c=uLC[i]*f*f*1.1/(.35+r*.5);L+=c*(max(dot(n,d),0.)*.85+.1);spec+=c*pow(max(dot(n,normalize(d+V)),0.),shin*.6)*gl*2.;}
  float fr=pow(1.-max(dot(n,V),0.),4.);
- vec3 c=base*L*ao+spec*(.35+lum)*mix(.4,1.,ao)+fr*gl*vec3(.006,.010,.015)*ao;
+ vec3 c=base*L*ao+spec*(.35+lum)*mix(.4,1.,ao)+fr*gl*vec3(.0025,.0045,.007)*ao;
  c+=uTint*(fr*.09+.010)*uGlow;
  float em=vM.y;if(em>2.5)em=uPower*2.2;else if(em>1.5)em=(em-1.)*uFlick*2.2+.02;c+=pow(t.rgb,vec3(1.6))*vC*em;
- float fog=1.-exp(-dist*(outd?.018:.032));c=mix(c,vec3(.0035,.0062,.0085)*(outd?2.4:1.),fog);
+ float fog=1.-exp(-dist*(outd?.018:.032));c=mix(c,vec3(.0014,.0026,.0038)*(outd?2.2:1.),fog);
  o=vec4(finish(c),al<.98?clamp(al+dot(spec,vec3(.5)),0.,1.):1.);}`;
   const DV = `#version 300 es
 layout(location=0) in vec3 aP;uniform mat4 uVP,uModel;void main(){gl_Position=uVP*uModel*vec4(aP,1.);}`;
@@ -77,7 +77,7 @@ out vec2 q;void main(){q=vec2((gl_VertexID<<1)&2,gl_VertexID&2)*2.-1.;gl_Positio
 precision highp float;in vec2 q;out vec4 o;uniform vec3 uR,uUp,uF,uMoonD;uniform vec2 uTan;${POST}
 float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 void main(){vec3 d=normalize(uF+uR*q.x*uTan.x+uUp*q.y*uTan.y);float h=max(d.y,0.);
- vec3 c=mix(vec3(.016,.026,.036),vec3(.0035,.007,.014),pow(h,.5));float m=dot(d,uMoonD);
+ vec3 c=mix(vec3(.0085,.0145,.021),vec3(.002,.0042,.009),pow(h,.5));float m=dot(d,uMoonD);
  vec2 p=d.xz/(h+.12)*1.4+uTime*.006;float cl=ns(p)*.5+ns(p*2.1+3.)*.28+ns(p*4.3)*.15;cl=smoothstep(.38,.78,cl);
  vec2 sp=floor(d.xz/(d.y+.4)*190.);float st=hash(sp);if(d.y>.02&&st>.9965)c+=vec3(.35,.4,.5)*(st-.9965)*170.*(1.-cl);
  float disc=smoothstep(.99935,.9995,m);vec3 md=vec3(.95,.93,.80)*(.72+.35*ns(d.xy*70.));c=mix(c,md*1.1,disc);
@@ -151,17 +151,32 @@ precision mediump float;in float a;out vec4 o;void main(){vec2 q=gl_PointCoord*2
   function drawParts(m, list) { gl.bindVertexArray(m.vao); if (!list) return gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0); for (const p of list) gl.drawElements(gl.TRIANGLES, p.count, gl.UNSIGNED_INT, p.start * 4); }
   const drawDepth = items => { for (const i of items) { gl.uniformMatrix4fv(UD.uModel, false, i.m); drawParts(meshes[i.mesh]); } };
   const ONE = [1, 1, 1];
-  function visible(m, vp, eye, far, only = -1) {
+  // ---- 벽에 가려 절대 안 보이는 덩어리 찾기 ---- 서 있는 칸에서 사방으로 선을 쏴서 닿는 칸만 표시함. 칸마다 한 번만 계산
+  const MG = 26, CW = 56 + MG * 2, CH = 38 + MG * 2, seenBy = new Map(); let grid = [new Uint8Array(CW * CH), new Uint8Array(CW * CH)];
+  const COS = Float64Array.from({ length: 300 }, (_, r) => Math.cos((r + .37) / 300 * 6.28318)), SIN = Float64Array.from({ length: 300 }, (_, r) => Math.sin((r + .37) / 300 * 6.28318)); let wallV = null, wallH, openAt;
+  function table(world) { wallV = [0, 1].map(f => { const a = new Uint8Array(57 * 38); for (let x = 0; x <= 56; x++) for (let z = 0; z < 38; z++) a[x * 38 + z] = world.edge('v', x + f * world.OFF, z) === 'solid' ? 1 : 0; return a; }); wallH = [0, 1].map(f => { const a = new Uint8Array(39 * 56); for (let z = 0; z <= 38; z++) for (let x = 0; x < 56; x++) a[z * 56 + x] = world.edge('h', z, x + f * world.OFF) === 'solid' ? 1 : 0; return a; }); openAt = [0, 1].map(f => { const a = new Uint8Array(56 * 38); for (let z = 0; z < 38; z++) for (let x = 0; x < 56; x++) { const q = world.roomAt(x + .5 + f * world.OFF, z + .5); a[z * 56 + x] = q && (q.kind === 'yard' || q.kind === 'void') ? 1 : 0; } return a; }); }
+  function reach(world, x, z) {
+    const f = world.fl(x), cx = Math.floor(x), cz = Math.floor(z), key = cx + ',' + cz; let hit = seenBy.get(key); if (hit) return hit; for (const g of grid) g.fill(0);
+    const home = world.roomAt(x, z), both = home && (home.kind === 'stairs' || home.kind === 'yard');
+    if (!wallV) table(world); // 벽 표를 숫자 배열로 만들어 두고 빠르게 찾음
+    const start = both && home.kind === 'yard'; const cast = (F, sx, sz) => { const g = grid[F], g2 = grid[1 - F], V = wallV[F], H = wallH[F], Y = openAt[F]; for (let r = 0; r < 300; r++) { const dx = COS[r], dz = SIN[r]; let i = Math.floor(sx), j = Math.floor(sz), yard = start; const tx = Math.abs(1 / dx), tz = Math.abs(1 / dz), ux = dx > 0 ? 1 : -1, uz = dz > 0 ? 1 : -1; let nx = (dx > 0 ? i + 1 - sx : sx - i) * tx, nz = (dz > 0 ? j + 1 - sz : sz - j) * tz;
+      for (let t = 0; t < 70;) { const a = i + MG, b = j + MG; if (a < 0 || b < 0 || a >= CW || b >= CH) break; const k = b * CW + a, out = i < 0 || j < 0 || i >= 56 || j >= 38; g[k] = 1; if (!out && Y[j * 56 + i]) yard = true; if (yard || out) g2[k] = 1; let e = 0; if (nx < nz) { t = nx; nx += tx; const line = dx > 0 ? i + 1 : i; if (line >= 0 && line <= 56 && j >= 0 && j < 38) e = V[line * 38 + j]; i += ux; } else { t = nz; nz += tz; const line = dz > 0 ? j + 1 : j; if (line >= 0 && line <= 38 && i >= 0 && i < 56) e = H[line * 56 + i]; j += uz; } if (e) break; } } };
+    const rx = world.rx(cx); for (const [a, b] of [[.5, .5], [.06, .06], [.94, .06], [.06, .94], [.94, .94]]) { cast(f, rx + a, cz + b); if (home && home.kind === 'stairs') cast(1 - f, rx + a, cz + b); }
+    // 칸 표시를 누적합으로 바꿔 덩어리마다 빠르게 확인
+    const sum = grid.map(g => { const s = new Int32Array((CW + 1) * (CH + 1)); for (let j = 0; j < CH; j++) { let r = 0; for (let i = 0; i < CW; i++) { r += g[j * CW + i]; s[(j + 1) * (CW + 1) + i + 1] = s[j * (CW + 1) + i + 1] + r; } } return s; }), box = (s, a, b, c, d) => { const q = (v, m) => Math.max(0, Math.min(m, v)); a = q(Math.floor(a) + MG, CW); c = q(Math.ceil(c) + MG, CW); b = q(Math.floor(b) + MG, CH); d = q(Math.ceil(d) + MG, CH); return s[d * (CW + 1) + c] - s[b * (CW + 1) + c] - s[d * (CW + 1) + a] + s[b * (CW + 1) + a]; };
+    hit = {}; for (const k of ['solid', 'clear']) hit[k] = Uint8Array.from(meshes[k].parts, p => { const e = .3; let v = 0; if (p.lo[1] < 3.5) v = box(sum[0], p.lo[0] - e, p.lo[2] - e, p.hi[0] + e, p.hi[2] + e); if (!v && p.hi[1] > 3) v = box(sum[1], p.lo[0] - e, p.lo[2] - e, p.hi[0] + e, p.hi[2] + e); return v > 0 ? 1 : 0; }); if (seenBy.size > 900) seenBy.clear(); seenBy.set(key, hit); return hit;
+  }
+  function visible(m, vp, eye, far, only = null) {
     const pl = []; for (const [i, s] of [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1]]) pl.push([vp[3] + s * vp[i], vp[7] + s * vp[4 + i], vp[11] + s * vp[8 + i], vp[15] + s * vp[12 + i]]);
-    const r = []; for (const p of m.parts) { if (only >= 0 && (p.lo[1] > 3.35 ? 1 : 0) !== only) continue; if (pl.some(q => q[0] * (q[0] > 0 ? p.hi[0] : p.lo[0]) + q[1] * (q[1] > 0 ? p.hi[1] : p.lo[1]) + q[2] * (q[2] > 0 ? p.hi[2] : p.lo[2]) + q[3] < 0)) continue; const dx = Math.max(p.lo[0] - eye[0], 0, eye[0] - p.hi[0]), dz = Math.max(p.lo[2] - eye[2], 0, eye[2] - p.hi[2]), d = dx * dx + dz * dz; if (d > far * far) continue; r.push([d, p]); }
-    return r.sort((a, b) => a[0] - b[0]).map(q => q[1]);
+    const r = []; for (let n = 0; n < m.parts.length; n++) { const p = m.parts[n]; if (only && !only[n]) continue; if (pl.some(q => q[0] * (q[0] > 0 ? p.hi[0] : p.lo[0]) + q[1] * (q[1] > 0 ? p.hi[1] : p.lo[1]) + q[2] * (q[2] > 0 ? p.hi[2] : p.lo[2]) + q[3] < 0)) continue; const dx = Math.max(p.lo[0] - eye[0], 0, eye[0] - p.hi[0]), dz = Math.max(p.lo[2] - eye[2], 0, eye[2] - p.hi[2]), d = dx * dx + dz * dz; if (d > far * far) continue; r.push([d, p]); }
+    stat.parts += r.length; return r.sort((a, b) => a[0] - b[0]).map(q => q[1]);
   }
   // s: {eye, dir, roll, fov, torchP, torchD, torch, time, bright, shadow, lights, flick, statueA}
   function render(s, world, scale) {
     const w = Math.max(2, Math.round(cv.clientWidth * scale)), h = Math.max(2, Math.round(cv.clientHeight * scale)); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     const as = w / h, vw = view(s.eye, s.dir, s.roll), vp = mul(persp(s.fov, as, .06, 130), vw.m);
-    lastVP = vp; let tM = ID; const tsh = s.shadow && s.torch > 0;
-    if (tsh) { tM = mul(persp(1.12, 1, .12, 40), view(s.torchP, s.torchD).m); gl.bindFramebuffer(gl.FRAMEBUFFER, torch.f); gl.viewport(0, 0, 1024, 1024); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(depth); gl.uniformMatrix4fv(UD.uVP, false, tM); gl.uniformMatrix4fv(UD.uModel, false, ID); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2); drawParts(meshes.solid, visible(meshes.solid, tM, s.torchP, 22, s.only)); drawDepth(s.items.filter(i => !i.noShadow && Math.hypot(i.m[12] - s.eye[0], i.m[14] - s.eye[2]) < 16 && Math.abs(i.m[13] - s.eye[1]) < 4)); gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
+    lastVP = vp; const seen = s.from ? reach(world, s.from.x, s.from.z) : null; stat.parts = 0; let tM = ID; const tsh = s.shadow && s.torch > 0;
+    if (tsh) { tM = mul(persp(1.12, 1, .12, 40), view(s.torchP, s.torchD).m); gl.bindFramebuffer(gl.FRAMEBUFFER, torch.f); gl.viewport(0, 0, 1024, 1024); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(depth); gl.uniformMatrix4fv(UD.uVP, false, tM); gl.uniformMatrix4fv(UD.uModel, false, ID); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2); drawParts(meshes.solid, visible(meshes.solid, tM, s.torchP, 22, seen && seen.solid)); drawDepth(s.items.filter(i => !i.noShadow && Math.hypot(i.m[12] - s.eye[0], i.m[14] - s.eye[2]) < 16 && Math.abs(i.m[13] - s.eye[1]) < 4)); gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
     gl.viewport(0, 0, w, h); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.CULL_FACE);
     gl.useProgram(prog);[[gl.TEXTURE_2D_ARRAY, tex, 'uTex'], [gl.TEXTURE_2D, aoTex, 'uAO'], [gl.TEXTURE_2D, moon.t, 'uMoonS'], [gl.TEXTURE_2D, torch.t, 'uTorS']].forEach(([k, t, n], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(k, t); gl.uniform1i(U[n], i); });
     gl.uniformMatrix4fv(U.uVP, false, vp); gl.uniformMatrix4fv(U.uModel, false, ID); gl.uniformMatrix4fv(U.uMoonM, false, moonM); gl.uniformMatrix4fv(U.uTorM, false, tM);
@@ -169,17 +184,18 @@ precision mediump float;in float a;out vec4 o;void main(){vec2 q=gl_PointCoord*2
     gl.uniform2f(U.uSize, world.W, world.H); gl.uniform4fv(U.uYard, yard); gl.uniform2f(U.uRes, w, h); gl.uniform1f(U.uTime, s.time % 100); gl.uniform1f(U.uBright, s.bright);
     const P = new Float32Array(16), C = new Float32Array(12), B = new Float32Array(16).fill(-99); s.lights.forEach((l, i) => { P.set([...l.p, l.r], i * 4); C.set(l.k, i * 3); B.set(l.b, i * 4); }); gl.uniform4fv(U.uLP, P); gl.uniform3fv(U.uLC, C); gl.uniform4fv(U.uLB, B);
     const sp = s.spots; gl.uniform1i(U.uSN, sp.length); if (sp.length) { const f = k => new Float32Array(sp.flatMap(q => q[k])); gl.uniform3fv(U.uSP, f('p')); gl.uniform3fv(U.uSD, f('d')); gl.uniform4fv(U.uSB, f('b')); gl.uniform4fv(U.uSC, f('e')); }
-    const far = 75; drawParts(meshes.solid, visible(meshes.solid, vp, s.eye, far, s.only));
+    const far = 75; drawParts(meshes.solid, visible(meshes.solid, vp, s.eye, far, seen && seen.solid));
     for (const i of s.items) { gl.uniformMatrix4fv(U.uModel, false, i.m); gl.uniform3fv(U.uTint, i.tint || ONE); gl.uniform1f(U.uGlow, i.glow || 0); gl.uniform1f(U.uFade, i.fade ?? 1); gl.uniform1i(U.uCut, i.cut || 0); drawParts(meshes[i.mesh]); }
     gl.uniform1i(U.uCut, 0);
     gl.uniformMatrix4fv(U.uModel, false, ID); gl.uniform1f(U.uGlow, 0); gl.uniform1f(U.uFade, 1); gl.uniform3fv(U.uTint, ONE);
     // 하늘
     gl.useProgram(sky); gl.bindVertexArray(emptyVAO); const ty = Math.tan(s.fov / 2); gl.uniform3fv(US.uR, vw.r); gl.uniform3fv(US.uUp, vw.u); gl.uniform3fv(US.uF, s.dir); gl.uniform3fv(US.uMoonD, MD); gl.uniform2f(US.uTan, ty * as, ty); gl.uniform2f(US.uRes, w, h); gl.uniform1f(US.uTime, s.time % 1000); gl.uniform1f(US.uBright, s.bright); gl.disable(gl.CULL_FACE); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.enable(gl.CULL_FACE);
     // 유리, 얼룩, 손자국
-    gl.useProgram(prog); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2); drawParts(meshes.clear, visible(meshes.clear, vp, s.eye, 40, s.only).reverse()); for (const b of s.blobs) { gl.uniformMatrix4fv(U.uModel, false, b.m); drawParts(meshes[b.mesh]); } gl.uniformMatrix4fv(U.uModel, false, ID); gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.useProgram(prog); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2); drawParts(meshes.clear, visible(meshes.clear, vp, s.eye, 40, seen && seen.clear).reverse()); for (const b of s.blobs) { gl.uniformMatrix4fv(U.uModel, false, b.m); drawParts(meshes[b.mesh]); } gl.uniformMatrix4fv(U.uModel, false, ID); gl.disable(gl.POLYGON_OFFSET_FILL);
     if (s.flares.length) { gl.useProgram(flare); gl.blendFunc(gl.ONE, gl.ONE); gl.bindVertexArray(flareVAO); gl.bindBuffer(gl.ARRAY_BUFFER, flareBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(s.flares.flat()), gl.DYNAMIC_DRAW); gl.uniformMatrix4fv(UL.uVP, false, vp); gl.uniform1f(UL.uPx, h * 1.1); gl.drawArrays(gl.POINTS, 0, s.flares.length); }
     if (s.torch > 0) { gl.useProgram(dust); gl.blendFunc(gl.ONE, gl.ONE); gl.bindVertexArray(dustVAO); gl.uniformMatrix4fv(UP.uVP, false, vp); gl.uniform3fv(UP.uEye, s.eye); gl.uniform3fv(UP.uTorP, s.torchP); gl.uniform3fv(UP.uTorD, s.torchD); gl.uniform1f(UP.uTime, s.time % 1000); gl.uniform1f(UP.uTor, s.torch); gl.uniform1f(UP.uPx, h * .006); gl.drawArrays(gl.POINTS, 0, 420); }
     gl.depthMask(true); gl.disable(gl.BLEND); gl.bindVertexArray(null);
   }
-  return { init, bakeMoon, model, joint, project, render, norm, cross };
+  const stat = { parts: 0 };
+  return { stat, reach, init, bakeMoon, model, joint, project, render, norm, cross };
 })();
