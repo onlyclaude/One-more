@@ -1,5 +1,5 @@
 {
   "name": "one-more",
   "private": true,
-  "scripts": { "test": "node tests/map.cjs && node tests/rounds.cjs && node tests/secret.cjs && node tests/habit.cjs && node tests/chase.cjs && node tests/online.mjs", "deploy": "npx wrangler deploy" }
+  "scripts": { "test": "node tests/map.cjs && node tests/rounds.cjs && node tests/secret.cjs && node tests/habit.cjs && node tests/chase.cjs && node tests/deep.cjs && node tests/online.mjs", "deploy": "npx wrangler deploy" }
 }

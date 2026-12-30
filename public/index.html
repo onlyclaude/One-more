@@ -78,6 +78,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--exit);outline-o
 .chase #dots,.chase .odd{display:none}body:not(.boss) #bHit,.boss #bRun,.boss #bTorch,.boss #wind{display:none}#pad #bHit{background:#7d1b14d9;border-color:#d8382b;width:96px;height:96px;font-size:18px}
 #work{position:fixed;left:50%;top:58%;width:220px;height:9px;margin-left:-110px;background:#0b1213c4;border-radius:5px;overflow:hidden;opacity:0;pointer-events:none}#work.on{opacity:1}#work i{display:block;height:100%;background:#f0c27a;transform-origin:left}.boss #work{height:5px;width:120px;margin-left:-60px}.boss #work i{background:#d8382b}
 #toast{position:fixed;left:50%;top:18%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);text-align:center;background:#0b1213d9;padding:9px 20px;border-radius:4px;font-weight:700;opacity:0;transition:opacity .4s;pointer-events:none}#toast.on{opacity:1}
+#call{position:fixed;left:50%;top:27%;transform:translate(-50%,-8px);width:max-content;max-width:min(680px,calc(100vw - 32px));text-align:center;background:#14080ae8;border:1px solid #b3241a;color:#ffe9d8;padding:16px 26px;border-radius:4px;font-weight:800;font-size:clamp(18px,2.6vw,25px);line-height:1.45;word-break:keep-all;white-space:pre-line;opacity:0;transition:opacity .5s,transform .5s;pointer-events:none}#call.on{opacity:1;transform:translate(-50%,0)}#dip{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none}
 #fear,#flash,#slit{position:fixed;inset:0;pointer-events:none;opacity:0}#fear{background:radial-gradient(ellipse at center,transparent 48%,#a3120c 118%)}#flash{background:#fff7e6}
 .slit[data-mode=play] #slit{opacity:1;background:linear-gradient(90deg,#030405 9%,#03040500 15%,#03040500 85%,#030405 91%),repeating-linear-gradient(180deg,#07090a 0,#07090a 4vh,#0b0e0f 4.4vh,#00000000 4.8vh,#00000000 11.6vh,#0b0e0f 12vh,#07090a 12.4vh)}
 #pick{position:fixed;inset:0;display:none;align-items:flex-end;padding:clamp(20px,5vw,64px);background:linear-gradient(180deg,#070b0c66,#070b0cf0 85%);overflow:auto}[data-mode=pick] #pick{display:flex}#pick>div{width:min(100%,560px);display:grid;gap:12px;margin:auto 0 0}#pick h2{font:400 clamp(34px,6vw,54px)/1.1 "Song Myung","Noto Serif CJK KR",serif;margin:0 0 8px}#pick button{text-align:left;background:#0b1213d9;border:1px solid var(--line);padding:15px 20px;display:grid;gap:7px}#pick button:hover{border-color:var(--exit)}#pick b{font-size:19px}#pick span{font-weight:500;font-size:15px;line-height:1.4;color:#c9cec0}#pick #pBack{background:transparent;border:0;justify-self:start;padding:0 4px;text-decoration:underline;text-underline-offset:5px;align-content:center}
@@ -85,7 +86,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--exit);outline-o
 #stick.on{opacity:1}
 #knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:#e9e6d688}
 </style>
-<div id="slit"></div><div id="fear"></div><div id="flash"></div>
+<div id="dip"></div><div id="slit"></div><div id="fear"></div><div id="flash"></div>
 <div id="meter" hidden></div>
 <div id="hud">
   <div id="where" role="status"></div>
@@ -96,7 +97,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--exit);outline-o
   <button id="act"><kbd class="kb">E</kbd><span id="actText"></span></button>
   <div id="top"><button id="bMap">안내도</button><button id="bSet">설정</button></div>
   <div id="hint"><span class="kb">WASD 걷기, 화살표나 마우스 둘러보기, Shift 달리기(오래 못 달려요), F 손전등, E 열기와 줍기, M 안내도</span><span class="tc">왼쪽을 밀면 걷고, 오른쪽을 밀면 둘러봐요. 퓨즈는 사물함이나 서랍 속에 숨어 있어요</span></div>
-  <div id="wind" aria-hidden="true"><i></i></div><div id="work" aria-hidden="true"><i></i></div><div id="toast" role="status"></div>
+  <div id="wind" aria-hidden="true"><i></i></div><div id="work" aria-hidden="true"><i></i></div><div id="toast" role="status"></div><div id="call" role="alert"></div>
   <div id="pad"><button id="bRun" aria-pressed="false">달리기</button><button id="bTorch" aria-pressed="true">손전등</button><button id="bHit">공격</button></div>
 </div>
 <div id="veil"></div><div id="red"></div>

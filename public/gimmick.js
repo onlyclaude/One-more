@@ -1,7 +1,7 @@
 // gimmick.js — 학교 곳곳의 이상한 것들. 소녀상처럼 대부분 보고 있지 않을 때만 움직입니다.
 // 소리도 없고 게임 규칙에도 영향이 없습니다. 이 화면에서만 계산하므로 사람마다 다르게 보입니다.
 const Gimmick = (() => {
-  const W = World, F1 = W.OFF, B1 = 2 * W.OFF, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), rnd = (a, b) => a + (b - a) * Math.random();
+  const W = World, F1 = W.OFF, B1 = 2 * W.OFF, B2 = 3 * W.OFF, D = W.DEEP, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), rnd = (a, b) => a + (b - a) * Math.random();
   let v = null, S = null, people = 6;
   // 지금 눈에 들어오는지: 시야 안에 있고, 벽에 가리지 않고, 너무 멀지 않음
   const facing = (x, z) => { const dx = W.rx(x) - W.rx(v.x), dz = z - v.z, d = Math.hypot(dx, dz) || .01; return { d, c: (dx * Math.sin(v.yaw) - dz * Math.cos(v.yaw)) / d }; };
@@ -14,7 +14,7 @@ const Gimmick = (() => {
 
   function reset(n = 6) {
     people = n; S = {
-      doll: { i: 0, a: -2.3 + Math.PI, head: 0, unseen: 0, was: false },
+      deep: null, doll: { i: 0, a: -2.3 + Math.PI, head: 0, unseen: 0, was: false },
       men: MEN.map(([x, z], i) => ({ x, z, a: rnd(0, 6.28), head: 0, home: [x, z], path: null, pi: 0, ask: rnd(0, 1), gap: 1.7 + i * .55, still: 0 })),
       chairs: W.CHAIRS.map(([x, z]) => ({ x, z, a: Math.PI / 2 })), chairSeen: false,
       ball: { x: F1 + 48, z: 32, home: [F1 + 48, 32], roll: 0, dir: 0, go: null, unseen: 0, done: false },
@@ -56,11 +56,49 @@ const Gimmick = (() => {
   // 지하에서는 내 뒤로 다른 사람의 젖은 발자국이 따라옴
   function feet() { const f = S.feet; if (W.fl(v.x) !== 2 || W.stairAt(v.x, v.z)) { f.l.length = 0; f.d = 0; f.x = v.x; f.z = v.z; return; } const dx = v.x - f.x, dz = v.z - f.z, d = Math.hypot(dx, dz); if (d < .62) return; if (d > 3) { f.x = v.x; f.z = v.z; return; } const a = Math.atan2(dx, dz); f.n++; f.x = v.x; f.z = v.z; f.l.push({ x: v.x - Math.sin(a) * .2 + Math.cos(a) * (.42 + (f.n % 2 ? .1 : -.1)), z: v.z - Math.cos(a) * .2 - Math.sin(a) * (.42 + (f.n % 2 ? .1 : -.1)), a, k: f.n % 2 }); if (f.l.length > 26) f.l.shift(); }
 
-  function update(dt, view) { v = view; if (!S) reset(); if (dt <= 0) return; men(dt); doll(dt); chairs(); ball(dt); board(dt); locker(dt); outside(dt); mirror(dt); feet(); }
+  // ---- 지하 2층 ---- 거의 모든 것이 이쪽을 보고 있음
+  const lit = (x, z, far, cos) => v.torch && (q => q.d < far && q.c > cos)(facing(x, z)), den = n => W.ROOMS.find(r => r.f === 3 && r.name === n);
+  const DR = { flip: den('뒤집힌 교실'), dolls: den('인형방'), last: den('마지막 교시'), wood: den('교복 숲'), belly: den('배 속'), hands: den('손의 방'), heap: den('책상 무덤') };
+  function deep(dt) {
+    if (W.fl(v.x) !== 3) { S.deep = null; return; } const E = S.deep ||= { t: 0, up: { a: rnd(0, 6), head: 0 }, big: { s: .7, was: false, a: 0 }, sit: D.seats.map(([x, z]) => ({ x, z, head: 0, up: false })), stare: 0, in: false, visits: 0, cloth: D.cloths.map(([x, z, a]) => ({ x, z, a, k: 0, kx: 0, kz: 0 })), man: Math.floor(rnd(0, D.cloths.length)), arms: D.arms.map(() => 0), eye: D.eyes.map(() => 1), twin: null, twinAt: rnd(6, 14), peek: 0 }; E.t += dt; const wrapTo = (a, w, m) => Math.max(-m, Math.min(m, wrap(w - a)));
+    // 천장에 거꾸로 선 사람: 언제나 나를 향해 돌아섬
+    if (inside(DR.flip) || Math.hypot(v.x - B2 - 16, v.z - 9) < 12) { const x = B2 + 20.6, z = 6.2; if (!seen(x, z, 20)) E.up.a = toMe(x, z); }
+    // 볼 때마다 커지는 인형
+    { const b = E.big, vis = seen(B2 + 31, 3.4, 14); if (vis) { b.was = true; b.a = toMe(B2 + 31, 3.4); } else if (b.was) { b.was = false; b.s = Math.min(1.5, b.s + .16); } }
+    // 앉아 있는 학생들: 안 보는 사이에 고개를 돌리고, 다시 들어오면 몇 명은 일어나 있음
+    { const here = inside(DR.last); if (here && !E.in) { E.visits++; if (E.visits > 1) for (const s of E.sit) if (Math.random() < .3) s.up = true; } E.in = here; for (const s of E.sit) if (!seen(s.x, s.z, 16)) s.head = Math.hypot(s.x - v.x, s.z - v.z) < 17 ? toMe(s.x, s.z) + Math.PI / 2 : 0; }
+    // 교복: 지나가면 밀려나고, 그중 하나에는 사람이 들어 있음
+    for (const c of E.cloth) { const dx = c.x - v.x, dz = c.z - v.z, d = Math.hypot(dx, dz) || .01, p = d < .75 ? (.75 - d) * 1.5 : 0; c.kx += (dx / d * p - c.kx) * Math.min(1, dt * (p ? 9 : 2.2)); c.kz += (dz / d * p - c.kz) * Math.min(1, dt * (p ? 9 : 2.2)); }
+    { const c = E.cloth[E.man]; if (c && !seen(c.x, c.z, 13) && inside(DR.wood) && Math.random() < dt * .35) { const near = E.cloth.map((q, i) => [Math.hypot(q.x - v.x, q.z - v.z), i]).filter(q => q[0] > 1.6 && q[0] < 5 && !seen(E.cloth[q[1]].x, E.cloth[q[1]].z, 13)); if (near.length) E.man = near[Math.floor(Math.random() * near.length)][1]; } }
+    // 팔: 가까이 가면 뻗고, 불을 비추면 움츠러듦
+    D.arms.forEach(([x, y, z, a, fl], i) => { const q = facing(x, z), t = q.d > 3.4 ? .42 : lit(x, z, 5, .94) ? .1 : q.d < 2.2 ? 1 : .55; E.arms[i] += (t - E.arms[i]) * Math.min(1, dt * (t > E.arms[i] ? 2.6 : 7)); });
+    // 눈: 똑바로 비추면 감음
+    D.eyes.forEach(([x, y, z], i) => { const w = lit(x, z, 7, .975) || (E.t * 1.3 + i * 1.7) % 9 < .16 ? 0 : 1; E.eye[i] += (w - E.eye[i]) * Math.min(1, dt * (w ? 3 : 14)); });
+    // 복도 끝에 서 있는 나
+    const T = E.twin; if (!T) { if ((E.twinAt -= dt) < 0) { const r = W.roomAt(v.x, v.z); E.twinAt = 1.5; if (r && r.kind === 'hall' && r.x1 - r.x0 > 9) { const dir = Math.sin(v.yaw) > .75 ? 1 : Math.sin(v.yaw) < -.75 ? -1 : 0, x = dir > 0 ? r.x1 - 1.1 : r.x0 + 1.1; if (dir && Math.abs(x - v.x) > 11) E.twin = { x, z: (r.z0 + r.z1) / 2, t: 0, out: 0 }; } } }
+    else { T.t += dt; const d = Math.hypot(T.x - v.x, T.z - v.z); if (!T.out && (d < 8 || lit(T.x, T.z, 13, .99) && T.t > 1.2 || T.t > 9 || W.sight(v.x, v.z, T.x, T.z).solid)) T.out = .001; if (T.out && (T.out += dt) > .3) { E.twin = null; E.twinAt = rnd(22, 45); } }
+    E.peek += ((lit(B2 + 27, 34.4, 6, .9) ? 0 : 1) - E.peek) * Math.min(1, dt * 2);
+  }
+  function drawDeep(items, blobs, T, add, near) {
+    const { put3, joint: J } = T, E = S.deep; if (!E) return; const t = v.time;
+    if (near(B2 + 20.6, 6.2, 18)) { const m = J(put3(B2 + 20.6, 2.98, 6.2, E.up.a), 0, 0, 0, Math.PI, 0, 0), k = J(m, 0, 0, 0, 0, Math.PI); add('man', k); add('manHead', J(k, 0, 1.55, 0, -.35, 0)); }
+    if (near(B2 + 31, 3.4, 14)) { const s = E.big.s, m = T.scaled(B2 + 31, .12, 3.4, E.big.a, s); add('doll', m); add('dollHead', J(m, 0, 1.55, 0, .12, 0, Math.sin(t * .7) * .12)); }
+    for (const s of E.sit) if (near(s.x, s.z, 15)) { const m = put3(s.x, 0, s.z, Math.PI / 2 ); if (s.up) { const a = toMe(s.x, s.z), b = put3(s.x + .42, 0, s.z + .1, a); add('man', b); add('manHead', J(b, 0, 1.55, 0, .16, 0)); } else { add('sit', m); add('manHead', J(m, 0, 1.19, 0, s.head ? .1 : -.12, s.head ? wrap(s.head - Math.PI / 2 - Math.PI / 2) : Math.PI)); } }
+    E.cloth.forEach((c, i) => { if (!near(c.x, c.z, 13)) return; const sw = Math.sin(t * .8 + i * 1.9) * .03, m = J(put3(c.x, 2.9, c.z, c.a), 0, 0, 0, 0, 0, 0), ca = Math.cos(c.a), sa = Math.sin(c.a), lx = c.kx * ca - c.kz * sa, lz = c.kx * sa + c.kz * ca; { const q = J(m, 0, 0, 0, -lz * .8 + sw, 0, lx * .8 + sw); for (let n = 8; n < 11; n++) q[n] *= .5; add('cloth', q); } if (i === E.man) { const b = put3(c.x, 0, c.z, toMe(c.x, c.z)); add('man', b); } });
+    D.sacs.forEach(([x, y, z, r], i) => { if (!near(x, z, 16)) return; const k = 1 + .09 * Math.pow(Math.max(0, Math.sin(t * 1.9 + i)), 3) + .03 * Math.sin(t * .7 + i * 2); add('sac', T.scaled(x, y, z, i, r * k)); });
+    D.arms.forEach(([x, y, z, a, fl], i) => { const k = E.arms[i]; if (!near(x, z, 12)) return; const w = wrap(toMe(x, z) - a), yaw = fl ? toMe(x, z) : a + Math.max(-.8, Math.min(.8, w)) * k, m = fl ? J(put3(x, -.35, z, yaw), 0, 0, 0, -Math.PI / 2 + .25 + .2 * Math.sin(t * 1.1 + i), 0) : J(put3(x, y, z, yaw), 0, 0, 0, Math.sin(t * 1.3 + i * 2) * .14 * k, 0); add('arm', J(m, 0, 0, (k - 1) * .85, 0, 0, Math.sin(t * .9 + i) * .4)); });
+    D.eyes.forEach(([x, y, z, a, s], i) => { const o = E.eye[i]; if (o < .12 || !near(x, z, 13)) return; if (a !== null) { const nx = Math.sin(a), nz = Math.cos(a); if ((v.x - x) * nx + (v.z - z) * nz < .1) return; } const w = toMe(x, z), dy = Math.atan2(1.55 - y, Math.hypot(v.x - x, v.z - z)), j = Math.sin(Math.floor(t * 2.3 + i * 3.7) * 12.9) * .05, m = T.scaled(x, y, z, w + j, s), q = J(m, 0, 0, 0, -dy, 0); for (let c = 4; c < 8; c++) q[c] *= o; add('eyeB', q); });
+    D.plates.forEach(([x, y, z], i) => { if (near(x, z, 9)) add('eyeB', J(T.scaled(x, y, z, toMe(x, z), .05), 0, 0, 0, -.5, 0)); });
+    if (near(B2 + 27, 34.4, 9) && E.peek > .05) { const w = toMe(B2 + 27, 34.4), m = put3(B2 + 27 + Math.sin(w) * (1.2 + E.peek * .55), .95, 34.4 + Math.cos(w) * (1 + E.peek * .45), w); add('manHead', J(m, 0, 0, 0, .1, 0, .5)); }
+    if (E.twin) { const w = E.twin, o = w.out ? 1 - w.out / .3 : Math.min(1, w.t * 3), l = []; T.body(l, w.x, w.z, toMe(w.x, w.z), T.color, { stride: 0, amp: 0, head: 0, torch: null, breath: t, glow: .25 }); for (const i of l) items.push({ ...i, fade: o, noShadow: true }); }
+  }
+
+  function update(dt, view) { v = view; if (!S) reset(); if (dt <= 0) return; men(dt); doll(dt); chairs(); ball(dt); board(dt); locker(dt); outside(dt); mirror(dt); feet(); deep(dt); }
 
   // 그릴 것들. tools: { put3, body, joint, color }
   function draw(items, blobs, T) {
     if (!v || !S) return; const { put3, joint: J } = T, f = W.fl(v.x), near = (x, z, d) => W.fl(x) === f && Math.hypot(W.rx(x) - W.rx(v.x), z - v.z) < d, add = (mesh, m, o = {}) => items.push({ mesh, m, ...o });
+    if (f === 3) return drawDeep(items, blobs, T, add, near);
     if (f === 2) { for (const m of S.men) if (near(m.x, m.z, 24)) { const b = put3(m.x, 0, m.z, m.a); add('man', b); add('manHead', J(b, 0, 1.55, 0, .06, m.head)); } if (Math.hypot(W.rx(v.x) - 25, v.z - 34) < 15) for (const c of S.chairs) add('chairM', put3(c.x, 0, c.z, c.a + Math.PI)); for (const q of S.feet.l.slice(0, -2)) if (!W.sight(v.x, v.z, q.x, q.z).solid) blobs.push({ mesh: 'foot' + q.k, m: put3(q.x, 0, q.z, q.a + Math.PI) }); return; }
     if (f === 1) {
       const [x, z] = DOLL[S.doll.i]; if (near(x, z, 26)) { const b = put3(x, S.doll.i ? 0 : .08, z, S.doll.a); add('doll', b); add('dollHead', J(b, 0, 1.55, 0, 0, S.doll.i ? Math.max(-1.3, Math.min(1.3, wrap(toMe(x, z) - S.doll.a))) * .0 : 0)); }

@@ -41,11 +41,11 @@ void main(){
  vec3 n=normalize(vN);vec3 V=uEye-vP;float dist=length(V);V/=dist;
  vec3 base=pow(t.rgb,vec3(2.2))*vC;if(vL==17.)base*=uTint;
  vec2 gp=abs(n.y)>.5?vP.xz:(abs(n.x)>.5?vP.zy:vP.xy);base*=.45+.8*texture(uTex,vec3(gp*.093,9.)).r;
- float lum=dot(t.rgb,vec3(.33));float lvl=vP.y>3.44?1.:(vP.y<-.3?2.:0.),ly=vP.y-(lvl==1.?3.45:(lvl==2.?-3.45:0.)),dk=smoothstep(-.42,-.03,vP.y);vec2 lp=vec2(vP.x+lvl*100.,vP.z);
+ float lum=dot(t.rgb,vec3(.33));float lvl=vP.y>3.44?1.:(vP.y<-3.7?3.:(vP.y<-.3?2.:0.)),ly=vP.y-(lvl==1.?3.45:(lvl==2.?-3.45:(lvl==3.?-6.9:0.))),dk=smoothstep(-.42,-.03,vP.y);vec2 lp=vec2(vP.x+lvl*100.,vP.z);
  vec2 ap=(vP.xz+n.xz*.3)/uSize;float ao=1.;bool inMap=ap.x>0.&&ap.y>0.&&ap.x<1.&&ap.y<1.;
  bool yard=vP.x>uYard.x&&vP.z>uYard.y&&vP.x<uYard.z&&vP.z<uYard.w;
  bool outd=(yard||!inMap)&&lvl<2.;
- if(inMap){float m=texture(uAO,vec2(vP.x/uSize.x,(vP.z/uSize.y+lvl)/3.)).r;if(n.y>.5)ao=mix(m,1.,smoothstep(.0,.9,ly));
+ if(inMap){float m=texture(uAO,vec2(vP.x/uSize.x,(vP.z/uSize.y+lvl)/4.)).r;if(n.y>.5)ao=mix(m,1.,smoothstep(.0,.9,ly));
   if(abs(n.y)<.5&&ly<3.01)ao*=mix(.45,1.,smoothstep(0.,.4,ly))*mix(.5,1.,smoothstep(0.,.45,3.-ly));
   if(n.y<-.5&&ly>2.8)ao*=mix(.45,1.,m);}
  vec3 L=vec3(.0064,.0108,.0162)*(outd?2.9:1.)*(.75+.25*n.y)*dk;vec3 spec=vec3(0.);float gl=vM.x,shin=mix(12.,90.,gl);
@@ -94,7 +94,7 @@ void main(){vec3 d=normalize(uF+uR*q.x*uTan.x+uUp*q.y*uTan.y);float h=max(d.y,0.
   const PV = `#version 300 es
 layout(location=0) in vec3 aP;uniform mat4 uVP;uniform vec3 uEye,uTorP,uTorD;uniform float uTime,uTor,uPx;out float a;
 void main(){vec3 p=aP*7.+vec3(sin(uTime*.21+aP.y*40.),-uTime*.05*(.5+aP.x),cos(uTime*.17+aP.x*40.))*.35;p=mod(p-uEye+3.5,7.)-3.5+uEye;vec3 d=p-uTorP;float r=length(d);float c=dot(d/r,uTorD);
- float B=p.y>3.44?3.45:(p.y<-.02?-3.45:0.);a=smoothstep(.92,.985,c)*uTor*smoothstep(.25,.8,r)*smoothstep(3.6,1.6,r)*step(.03,p.y-B)*step(p.y-B,2.98);gl_Position=uVP*vec4(p,1.);gl_PointSize=clamp(uPx*(.5+aP.z)/gl_Position.w,1.,5.);}`;
+ float B=p.y>3.44?3.45:(p.y<-3.6?-6.9:(p.y<-.02?-3.45:0.));a=smoothstep(.92,.985,c)*uTor*smoothstep(.25,.8,r)*smoothstep(3.6,1.6,r)*step(.03,p.y-B)*step(p.y-B,2.98);gl_Position=uVP*vec4(p,1.);gl_PointSize=clamp(uPx*(.5+aP.z)/gl_Position.w,1.,5.);}`;
   const PF = `#version 300 es
 precision mediump float;in float a;out vec4 o;void main(){vec2 q=gl_PointCoord-.5;float f=a*smoothstep(.5,.1,length(q))*.42;if(f<.01)discard;o=vec4(vec3(1.,.92,.75)*f,1.);}`;
 
@@ -124,7 +124,7 @@ precision mediump float;in float a;out vec4 o;void main(){vec2 q=gl_PointCoord*2
     return { t, f, s };
   }
   function aoMap(W) { // 벽과 가구 둘레가 어두워지는 지도
-    const K = 8, w = W.W * K, h = W.H * K * 3, a = new Float32Array(w * h).fill(1);
+    const K = 8, w = W.W * K, h = W.H * K * 4, a = new Float32Array(w * h).fill(1);
     for (const [X0, Z0, X1, Z1, s] of W.footprints) { const f = W.fl(X0), x0 = X0 - f * W.OFF, x1 = X1 - f * W.OFF, z0 = Z0 + f * W.H, z1 = Z1 + f * W.H; for (let z = Math.max(0, Math.round(z0 * K)); z < Math.min(h, Math.max(Math.round(z1 * K), Math.round(z0 * K) + 1)); z++) for (let x = Math.max(0, Math.round(x0 * K)); x < Math.min(w, Math.max(Math.round(x1 * K), Math.round(x0 * K) + 1)); x++) a[z * w + x] = Math.min(a[z * w + x], 1 - s); }
     const b = new Float32Array(w * h), R = 2;
     for (let it = 0; it < 3; it++) for (const [src, dst, dx, dz] of [[a, b, 1, 0], [b, a, 0, 1]]) for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) { let s = 0; for (let k = -R; k <= R; k++) s += src[Math.min(h - 1, Math.max(0, z + k * dz)) * w + Math.min(w - 1, Math.max(0, x + k * dx))]; dst[z * w + x] = s / (2 * R + 1); }
@@ -161,7 +161,7 @@ precision mediump float;in float a;out vec4 o;void main(){vec2 q=gl_PointCoord*2
   const drawDepth = items => { for (const i of items) { gl.uniformMatrix4fv(UD.uModel, false, i.m); drawParts(meshes[i.mesh]); } };
   const ONE = [1, 1, 1];
   // ---- 벽에 가려 절대 안 보이는 덩어리 찾기 ---- 서 있는 칸에서 사방으로 선을 쏴서 닿는 칸만 표시함. 칸마다 한 번만 계산
-  const MG = 26, CW = 56 + MG * 2, CH = 38 + MG * 2, seenBy = new Map(); const F3 = [0, 1, 2]; let grid = F3.map(() => new Uint8Array(CW * CH)), stairsAt = null;
+  const MG = 26, CW = 56 + MG * 2, CH = 38 + MG * 2, seenBy = new Map(); const F3 = [0, 1, 2, 3]; let grid = F3.map(() => new Uint8Array(CW * CH)), stairsAt = null;
   const COS = Float64Array.from({ length: 300 }, (_, r) => Math.cos((r + .37) / 300 * 6.28318)), SIN = Float64Array.from({ length: 300 }, (_, r) => Math.sin((r + .37) / 300 * 6.28318)); let wallV = null, wallH, openAt;
   function table(world) { wallV = F3.map(f => { const a = new Uint8Array(57 * 38); for (let x = 0; x <= 56; x++) for (let z = 0; z < 38; z++) a[x * 38 + z] = world.edge('v', x + f * world.OFF, z) === 'solid' ? 1 : 0; return a; }); wallH = F3.map(f => { const a = new Uint8Array(39 * 56); for (let z = 0; z <= 38; z++) for (let x = 0; x < 56; x++) a[z * 56 + x] = world.edge('h', z, x + f * world.OFF) === 'solid' ? 1 : 0; return a; }); stairsAt = new Uint8Array(56 * 38); for (let z = 0; z < 38; z++) for (let x = 0; x < 56; x++) { const q = world.roomAt(x + .5, z + .5); stairsAt[z * 56 + x] = q && q.kind === 'stairs' ? 1 : 0; } openAt = F3.map(f => { const a = new Uint8Array(56 * 38); for (let z = 0; z < 38; z++) for (let x = 0; x < 56; x++) { const q = world.roomAt(x + .5 + f * world.OFF, z + .5); a[z * 56 + x] = q && (q.kind === 'yard' || q.kind === 'void') ? 1 : 0; } return a; }); }
   function reach(world, x, z) {
@@ -169,11 +169,11 @@ precision mediump float;in float a;out vec4 o;void main(){vec2 q=gl_PointCoord*2
     const home = world.roomAt(x, z), both = home && (home.kind === 'stairs' || home.kind === 'yard');
     if (!wallV) table(world); // 벽 표를 숫자 배열로 만들어 두고 빠르게 찾음
     const start = both && home.kind === 'yard'; const cast = (F, sx, sz) => { const g = grid[F], g2 = grid[F === 1 ? 0 : 1], V = wallV[F], H = wallH[F], Y = openAt[F]; for (let r = 0; r < 300; r++) { const dx = COS[r], dz = SIN[r]; let i = Math.floor(sx), j = Math.floor(sz), yard = start; const tx = Math.abs(1 / dx), tz = Math.abs(1 / dz), ux = dx > 0 ? 1 : -1, uz = dz > 0 ? 1 : -1; let nx = (dx > 0 ? i + 1 - sx : sx - i) * tx, nz = (dz > 0 ? j + 1 - sz : sz - j) * tz;
-      for (let t = 0; t < 70;) { const a = i + MG, b = j + MG; if (a < 0 || b < 0 || a >= CW || b >= CH) break; const k = b * CW + a, out = i < 0 || j < 0 || i >= 56 || j >= 38; g[k] = 1; if (!out && Y[j * 56 + i]) yard = true; if ((yard || out) && F < 2) g2[k] = 1; if (!out && stairsAt[j * 56 + i]) for (const q of grid) q[k] = 1; let e = 0; if (nx < nz) { t = nx; nx += tx; const line = dx > 0 ? i + 1 : i; if (line >= 0 && line <= 56 && j >= 0 && j < 38) e = V[line * 38 + j]; i += ux; } else { t = nz; nz += tz; const line = dz > 0 ? j + 1 : j; if (line >= 0 && line <= 38 && i >= 0 && i < 56) e = H[line * 56 + i]; j += uz; } if (e) break; } } };
-    const rx = world.rx(cx); for (const [a, b] of [[.5, .5], [.06, .06], [.94, .06], [.06, .94], [.94, .94]]) { cast(f, rx + a, cz + b); if (home && home.kind === 'stairs') for (const q of F3) if (q !== f) cast(q, rx + a, cz + b); }
+      for (let t = 0; t < 70;) { const a = i + MG, b = j + MG; if (a < 0 || b < 0 || a >= CW || b >= CH) break; const k = b * CW + a, out = i < 0 || j < 0 || i >= 56 || j >= 38; g[k] = 1; if (!out && Y[j * 56 + i]) yard = true; if ((yard || out) && F < 2) g2[k] = 1; if (!out && F < 3 && stairsAt[j * 56 + i]) for (let q = 0; q < 3; q++) grid[q][k] = 1; let e = 0; if (nx < nz) { t = nx; nx += tx; const line = dx > 0 ? i + 1 : i; if (line >= 0 && line <= 56 && j >= 0 && j < 38) e = V[line * 38 + j]; i += ux; } else { t = nz; nz += tz; const line = dz > 0 ? j + 1 : j; if (line >= 0 && line <= 38 && i >= 0 && i < 56) e = H[line * 56 + i]; j += uz; } if (e) break; } } };
+    const rx = world.rx(cx); for (const [a, b] of [[.5, .5], [.06, .06], [.94, .06], [.06, .94], [.94, .94]]) { cast(f, rx + a, cz + b); if (home && home.kind === 'stairs') for (const q of [0, 1, 2]) if (q !== f) cast(q, rx + a, cz + b); }
     // 칸 표시를 누적합으로 바꿔 덩어리마다 빠르게 확인
     const sum = grid.map(g => { const s = new Int32Array((CW + 1) * (CH + 1)); for (let j = 0; j < CH; j++) { let r = 0; for (let i = 0; i < CW; i++) { r += g[j * CW + i]; s[(j + 1) * (CW + 1) + i + 1] = s[j * (CW + 1) + i + 1] + r; } } return s; }), box = (s, a, b, c, d) => { const q = (v, m) => Math.max(0, Math.min(m, v)); a = q(Math.floor(a) + MG, CW); c = q(Math.ceil(c) + MG, CW); b = q(Math.floor(b) + MG, CH); d = q(Math.ceil(d) + MG, CH); return s[d * (CW + 1) + c] - s[b * (CW + 1) + c] - s[d * (CW + 1) + a] + s[b * (CW + 1) + a]; };
-    hit = {}; for (const k of ['solid', 'clear']) hit[k] = Uint8Array.from(meshes[k].parts, p => { const e = .3; let v = 0; if (p.lo[1] < 3.5 && p.hi[1] > -.2) v = box(sum[0], p.lo[0] - e, p.lo[2] - e, p.hi[0] + e, p.hi[2] + e); if (!v && p.hi[1] > 3) v = box(sum[1], p.lo[0] - e, p.lo[2] - e, p.hi[0] + e, p.hi[2] + e); if (!v && p.lo[1] < -.2) v = box(sum[2], p.lo[0] - e, p.lo[2] - e, p.hi[0] + e, p.hi[2] + e); return v > 0 ? 1 : 0; }); if (seenBy.size > 900) seenBy.clear(); seenBy.set(key, hit); return hit;
+    hit = {}; for (const k of ['solid', 'clear']) hit[k] = Uint8Array.from(meshes[k].parts, p => { const e = .3; let v = 0; if (p.lo[1] < 3.5 && p.hi[1] > -.2) v = box(sum[0], p.lo[0] - e, p.lo[2] - e, p.hi[0] + e, p.hi[2] + e); if (!v && p.hi[1] > 3) v = box(sum[1], p.lo[0] - e, p.lo[2] - e, p.hi[0] + e, p.hi[2] + e); if (!v && p.lo[1] < -3.7) v = box(sum[3], p.lo[0] - e, p.lo[2] - e, p.hi[0] + e, p.hi[2] + e); if (!v && p.lo[1] < -.2 && p.hi[1] > -3.6) v = box(sum[2], p.lo[0] - e, p.lo[2] - e, p.hi[0] + e, p.hi[2] + e); return v > 0 ? 1 : 0; }); if (seenBy.size > 900) seenBy.clear(); seenBy.set(key, hit); return hit;
   }
   function visible(m, vp, eye, far, only = null) {
     const pl = []; for (const [i, s] of [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1]]) pl.push([vp[3] + s * vp[i], vp[7] + s * vp[4 + i], vp[11] + s * vp[8 + i], vp[15] + s * vp[12 + i]]);

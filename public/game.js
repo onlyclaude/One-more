@@ -5,7 +5,7 @@
   const opt = Object.assign({ bright: 100, look: 100, vol: 100, quality: 'auto', gore: true, fps: false, teach: true }, store.get('opt', {}));
   const me = { ...W.spawn, pitch: 0, vx: 0, vz: 0, bob: 0, stride: 0, lean: 0, torch: 1, torchOn: true, tyaw: 0, tpitch: 0, wind: 1, spent: false, rest: 0 };
   const visited = new Set(); let mode = 'title', room = null, statueA = Math.PI, statueSeen = false, beams = 4, scale = 1, shadow = true, last = 0, time = 0, hintT = 0;
-  const HALLS = new Set(['hall']), listed = W.ROOMS.filter(r => !HALLS.has(r.kind) && r.kind !== 'void' && !(r.kind === 'stairs' && r.f)), LV = [[1, 1, 4], [.86, 1, 3], [.75, 1, 2], [.65, 1, 2], [.65, 0, 2], [.56, 0, 1], [.48, 0, 1]]; let lv = 1, top = 0, good = 0, bad = 0; // 화질 단계: [해상도, 그림자, 남의 손전등 수]
+  const HALLS = new Set(['hall']), listed = W.ROOMS.filter(r => r.f < 3 && !HALLS.has(r.kind) && r.kind !== 'void' && !(r.kind === 'stairs' && r.f)), LV = [[1, 1, 4], [.86, 1, 3], [.75, 1, 2], [.65, 1, 2], [.65, 0, 2], [.56, 0, 1], [.48, 0, 1]]; let lv = 1, top = 0, good = 0, bad = 0; // 화질 단계: [해상도, 그림자, 남의 손전등 수]
 
   // ---- 키보드 ----
   const NAME = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', KeyF: 'f', KeyM: 'm', KeyE: 'e', Space: 'hit', ShiftLeft: 'run', ShiftRight: 'run', Escape: 'esc', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
@@ -67,6 +67,7 @@
 
   // ---- 학교 안내도 ----
   function drawMap(f = W.fl(G.dead && G.watching ? G.watching.x : me.x)) {
+    if (f === 3) { const c = $('map'), w = c.clientWidth, d = Math.min(2, devicePixelRatio || 1); c.width = w * d; c.height = w * W.H / W.W * d; const g = c.getContext('2d'); g.fillStyle = '#d9d4bd'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#1f2a25'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${18 * d}px "Gothic A1",sans-serif`; g.fillText('여기는 안내도에 없는 곳이다', c.width / 2, c.height / 2); for (const b of document.querySelectorAll('[data-f]')) b.setAttribute('aria-pressed', false); return; }
     const O = f * W.OFF, tidy = n => n.replace(/^(2층|지하) /, ''), at = G.dead && G.watching ? G.watching : me; for (const b of document.querySelectorAll('[data-f]')) b.setAttribute('aria-pressed', +b.dataset.f === f);
     const c = $('map'), w = c.clientWidth, h = w * W.H / W.W, d = Math.min(2, devicePixelRatio || 1); c.width = w * d; c.height = h * d; const g = c.getContext('2d'), k = c.width / W.W;
     g.fillStyle = '#d9d4bd'; g.fillRect(0, 0, c.width, c.height);
@@ -91,14 +92,14 @@
   const self = { i: 0, get x() { return me.x; }, get z() { return me.z; }, get gone() { return G.dead || G.dying > 0; }, get color() { return G.mine; }, get yaw() { return me.yaw; } }, person = i => i === 0 ? self : G.agents[i - 1];
   function newGame(m) { // m: 서버가 보낸 시작 소식. 없으면 제목 화면용 빈 판
     M = null; draft = null; meetT = 0; sure = undefined; target = null; const cols = m ? m.cols.map(c => COLORS[c]) : [COLORS[0]]; if (m) { NEED = m.need; HOLD = m.hold; }
-    G = { mine: cols[0], agents: cols.slice(1).map((color, i) => ({ i: i + 1, id: i, color, x: 28, z: 34, yaw: 0, head: 0, stride: 0, amp: 0, torch: true, run: false, bare: false, grab: false, hid: true, gone: false })), bodies: [], scenes: [], stains: [], known: m ? m.known.map(i => cols[i][0]) : [], fresh: [], odd: COLORS[m ? m.ac : 1], dead: false, out: false, dying: 0, killer: null, watch: 0, fuses: m ? m.f.map(fuse) : [], opened: new Map(m ? m.o.map(i => [i, -9]) : []), lit: new Map(), hint: [], peek: null, carry: 0, placed: m ? m.placed : 0, put: 0, power: 0, gate: 0, t: m ? m.tm : 0, seen: 0, app: null, trail: [], snaps: [], late: [], lag: 0, sounds: [], off: null, clock: null, jit: 0, q: m ? m.q : 0, live: !!m, sent: 0, busy: 0, chase: !!m && m.c !== undefined, gi: m && m.c !== undefined ? m.c : -1, gw: m && m.w || 3.5, st: new Map(), x: [0, 0, 0], marks: [], dread: 0, act: null }; document.body.classList.toggle('chase', G.chase); document.body.classList.toggle('boss', boss()); $('team').replaceChildren(); hintFor();
+    G = { mine: cols[0], agents: cols.slice(1).map((color, i) => ({ i: i + 1, id: i, color, x: 28, z: 34, yaw: 0, head: 0, stride: 0, amp: 0, torch: true, run: false, bare: false, grab: false, hid: true, gone: false })), bodies: [], scenes: [], stains: [], known: m ? m.known.map(i => cols[i][0]) : [], fresh: [], odd: COLORS[m ? m.ac : 1], dead: false, out: false, dying: 0, killer: null, watch: 0, fuses: m ? m.f.map(fuse) : [], opened: new Map(m ? m.o.map(i => [i, -9]) : []), lit: new Map(), hint: [], peek: null, carry: 0, placed: m ? m.placed : 0, put: 0, power: 0, gate: 0, t: m ? m.tm : 0, seen: 0, app: null, trail: [], snaps: [], late: [], lag: 0, sounds: [], off: null, clock: null, jit: 0, q: m ? m.q : 0, live: !!m, sent: 0, busy: 0, chase: !!m && m.c !== undefined, gi: m && m.c !== undefined ? m.c : -1, gw: m && m.w || 3.5, st: new Map(), x: [0, 0, 0], marks: [], dread: 0, act: null, hat: null, last: false, dip: 0 }; document.body.classList.toggle('chase', G.chase); document.body.classList.toggle('boss', boss()); $('team').replaceChildren(); hintFor();
     document.body.classList.remove('ghosted'); $('veil').classList.remove('on'); $('act').classList.remove('on'); $('act').dataset.t = '';
-    W.gateOpen = false; room = null; for (const i of ['fear', 'flash']) $(i).style.opacity = 0; document.body.classList.remove('slit'); $('work').classList.remove('on'); $('toast').classList.remove('on'); statueA = Math.PI; statueSeen = false; Gimmick.reset(m ? m.cols.length : 6); if (!m || !m.re) { visited.clear(); steps = 0; } const at = m ? { x: m.x, z: m.z, yaw: m.y } : W.spawn; Object.assign(me, at, { pitch: 0, vx: 0, vz: 0, torchOn: true, torch: 1, tyaw: at.yaw, tpitch: 0, wind: 1, spent: false, rest: 0 }); roster(); setRun(false); if (boss()) me.torchOn = false; $('bTorch').setAttribute('aria-pressed', true); goal(); if (baked) bake();
+    W.gateOpen = false; room = null; for (const i of ['fear', 'flash']) $(i).style.opacity = 0; document.body.classList.remove('slit'); $('work').classList.remove('on'); $('toast').classList.remove('on'); $('call').classList.remove('on'); $('dip').style.opacity = 0; callT = 0; statueA = Math.PI; statueSeen = false; Gimmick.reset(m ? m.cols.length : 6); if (!m || !m.re) { visited.clear(); steps = 0; } const at = m ? { x: m.x, z: m.z, yaw: m.y } : W.spawn; Object.assign(me, at, { pitch: 0, vx: 0, vz: 0, torchOn: true, torch: 1, tyaw: at.yaw, tpitch: 0, wind: 1, spent: false, rest: 0 }); roster(); setRun(false); if (boss()) me.torchOn = false; $('bTorch').setAttribute('aria-pressed', true); goal(); if (baked) bake();
   }
   const fuse = f => ({ id: f[0], x: f[1], y: f[2], z: f[3], a: f[4], got: false, box: f[5] });
   let baked = false; const gateItems = () => { const o = G.gate * G.gate * (3 - 2 * G.gate) * 1.35, r = [{ mesh: 'leaf', m: put3(27, 0, 37.92, -o) }, { mesh: 'leaf', m: put3(29, 0, 37.92, Math.PI + o) }]; if (!W.gateOpen) r.push({ mesh: 'chain', m: put3(28, 0, 37.92, Math.PI) }); return r; };
   const bake = () => { baked = true; Engine.bakeMoon([{ mesh: 'statue', m: put3(W.STATUE.x, .95, W.STATUE.z, 0) }, ...gateItems()]); };
-  function goal() { $('goal').textContent = boss() ? (W.gateOpen ? '정문이 열렸다. 달아나는 사람을 막기' : `학생들의 배전함 ${G.placed} / ${NEED}`) : G.dead ? `${G.out ? '먼저 빠져나왔다' : `배전함 ${G.placed} / ${NEED}`}, 구경하는 사람: ${G.watching ? G.watching.color[0] : ''}` : W.gateOpen ? '정문이 열렸다. 밖으로 나가기' : `배전함 ${G.placed} / ${NEED}` + (G.carry ? `, 가진 퓨즈 ${G.carry}개` : ''); }
+  function goal() { $('goal').textContent = boss() ? (W.gateOpen ? '정문이 열렸다. 달아나는 사람을 막기' : `학생들의 배전함 ${G.placed} / ${NEED}`) : G.dead ? `${G.out ? '먼저 빠져나왔다' : `배전함 ${G.placed} / ${NEED}`}, 구경하는 사람: ${G.watching ? G.watching.color[0] : ''}` : W.gateOpen ? '정문이 열렸다. 밖으로 나가기' : `배전함 ${G.placed} / ${NEED}` + (G.carry ? `, 가진 퓨즈 ${G.carry}개` : '') + (G.last ? ', 마지막 퓨즈는 지하 2층' : ''); }
   const css = c => `rgb(${c.map(v => Math.round(Math.pow(v, 1 / 2.2) * 255)).join(',')})`;
   function roster() { for (const id of ['dots', 'names']) $(id).replaceChildren(...[G.mine, ...G.agents.map(a => a.color)].map((c, i) => { const s = document.createElement('span'), d = document.createElement('i'); d.style.background = css(c[1]); if (G.known.includes(c[0]) || (!i && G.dead && !G.out)) s.className = 'out'; s.append(d); if (id === 'names') s.append(i ? c[0] : `나 (${c[0]})`); return s; })); }
 
@@ -127,7 +128,7 @@
       case 'op': if (!G.opened.has(m.i)) G.opened.set(m.i, G.t); if (m.f) G.fuses.push(fuse(m.f)); else if (G.mineOpen === m.i && W.BOXES[m.i].k < 2 && Math.random() < .08) G.peek = { b: W.BOXES[m.i], t: 0 }; break;
       case 'cl': G.opened.delete(m.i); if (m.in) toast('안에 누가 숨어 있다'); break; case 'st': status(m.l); break; case 'nd': NEED = m.n; goal(); toast(`한 명이 사라져서 이제 퓨즈 ${m.n}개면 된다`); break; case 'cd': { const c = colorOf(person(m.v)); if (!G.known.includes(c[0])) G.known.push(c[0]); roster(); break; }
       case 'pl': G.placed = m.n; goal(); break; case 'gate': W.gateOpen = true; G.placed = NEED; goal(); break;
-      case 'kl': seize(m); break; case 'tp': Object.assign(me, { x: m.x, z: m.z, vx: 0, vz: 0 }); G.q = m.q; break;
+      case 'kl': seize(m); break; case 'tp': Object.assign(me, { x: m.x, z: m.z, vx: 0, vz: 0 }); G.q = m.q; if (m.h) { G.dip = 1; me.pitch = me.tpitch = 0; me.yaw = me.tyaw = m.y; if (G.hat) G.hat.o ||= G.t - 9; } break; case 'ht': G.hat = { x: W.HATCH[m.k][0], z: W.HATCH[m.k][1], d: W.HATCH[m.k][2], o: m.o ? G.t - 9 : 0 }; break; case 'lid': if (G.hat) G.hat.o ||= G.t; break; case 'last': G.last = !!m.v; if (m.v) call('마지막 퓨즈는 지하 2층에 있습니다!\n지하 2층의 입구를 찾으세요!'); goal(); break;
       case 'dead': enterShade(); goal(); break; case 'esc': G.out = true; enterShade(); goal(); break;
       case 'meet': openMeet(m); break; case 'say': addLog(m); break; case 'voted': if (M) { const p = person(m.i); if (!M.votes.has(p)) M.votes.set(p, null); drawPeople(); } break; case 'res': verdict(m); break;
       case 'back': back(m); break; case 'end': finish(m); break;
@@ -151,6 +152,7 @@
 
   // ---- 추격 모드 ---- 한 사람이 귀신이 되어 쫓음. 규칙은 chase.js, 여기서는 상태와 화면만
   const boss = () => !!G && G.chase && G.gi === 0, NONE = { code: 0, locks: 0, left: 0, box: -1 }, mine = () => G.st.get(0) || NONE, STATE = ['', '다침', '쓰러짐', '끌려가는 중', '갇힘', '숨는 중', '사라짐', '빠져나감'], where = b => (W.roomAt(b.sx, b.sz) || { name: '' }).name;
+  let callT = 0; const call = t => { $('call').textContent = t; $('call').classList.add('on'); callT = 8; };
   let toastT = 0; const toast = t => { $('toast').textContent = t; $('toast').classList.add('on'); toastT = 3.4; };
   function status(l) {
     const was = G.st; G.st = new Map(l.map(([i, code, locks, left, box]) => [i, { code, locks, left, box, i }]));
@@ -247,7 +249,7 @@
   function openMeet(m) {
     for (const s of G.scenes) if (!s.bit) bite(s); G.scenes = []; if (G.dying) enterShade(); const cols = [G.mine, ...G.agents.map(a => a.color)], who = m.by ? jo(cols[m.by][0], '이', '가') : '내가';
     $('mText').textContent = `${who} ${roomName(m.r)}에서 쓰러진 ${m.v ? jo(cols[m.v][0], '을', '를') : '나를'} 발견했다`; G.fresh = m.fresh.map(i => cols[i][0]); G.known.push(...G.fresh); G.bodies = []; G.app = null; G.sounds = []; release(); target = null;
-    M = { t: 0, left: m.left, people: m.a.map(person), votes: new Map(), done: false, result: null, agreed: 0 }; draft = null; sure = undefined; $('mSkip').textContent = '투표 넘기기'; $('mLog').replaceChildren(); $('mGo').hidden = true; $('meet').classList.remove('over'); $('meet').classList.toggle('mute', G.dead); drawPeople(); drawPick(); roster(); show('meet'); clock();
+    M = { t: 0, room: m.r, left: m.left, people: m.a.map(person), votes: new Map(), done: false, result: null, agreed: 0 }; draft = null; sure = undefined; $('mSkip').textContent = '투표 넘기기'; $('mLog').replaceChildren(); $('mGo').hidden = true; $('meet').classList.remove('over'); $('meet').classList.toggle('mute', G.dead); drawPeople(); drawPick(); roster(); show('meet'); clock();
   }
   const clock = () => { $('mTime').textContent = M.done ? '' : `${Math.max(0, Math.ceil(M.left))}초`; };
   function addLog(m) { if (!M) return; m = { from: person(m.f), kind: m.k, who: m.w === undefined ? undefined : person(m.w), room: m.r }; const p = el('p', m.from === self ? 'mine' : ''), b = el('b', '', m.from === self ? '나' : nameOf2(m.from)); p.append(dot(colorOf(m.from)), b, el('span', '', SAY[m.kind](m))); const L = $('mLog'); L.append(p); L.scrollTop = L.scrollHeight; }
@@ -266,7 +268,7 @@
     if (!draft) { box.replaceChildren(...Object.entries(Meet.KINDS).map(([k, v]) => chip(v.text, () => { draft = { kind: k }; next(); }))); return; }
     const need = Meet.KINDS[draft.kind].need.find(n => draft[n] === undefined), head = el('p', 'q', need === 'who' ? '누구?' : '어디?'), back = chip('취소', () => { draft = null; drawPick(); }, null, 'back');
     if (need === 'who') box.replaceChildren(head, ...M.people.filter(p => p !== self).map(p => chip(colorOf(p)[0], () => { draft.who = p; next(); }, colorOf(p))), back);
-    else { const rooms = f => W.ROOMS.filter(r => r.f === f && r.kind !== 'void').map(r => chip(r.name.replace(/^(2층|지하) /, ''), () => { draft.room = r.id; next(); })), recent = [...new Set((G.trail || []).slice().reverse())].slice(0, 4).map(i => chip(roomName(i), () => { draft.room = i; next(); }, null, 'near')); box.replaceChildren(head, ...recent, back, el('p', 'q', '1층'), ...rooms(0), el('p', 'q', '2층'), ...rooms(1), el('p', 'q', '지하 1층'), ...rooms(2)); box.scrollTop = 0; }
+    else { const rooms = f => W.ROOMS.filter(r => r.f === f && r.kind !== 'void').map(r => chip(r.name.replace(/^(2층|지하) /, ''), () => { draft.room = r.id; next(); })), recent = [...new Set((G.trail || []).slice().reverse())].slice(0, 4).map(i => chip(roomName(i), () => { draft.room = i; next(); }, null, 'near')); box.replaceChildren(head, ...recent, back, el('p', 'q', '1층'), ...rooms(0), el('p', 'q', '2층'), ...rooms(1), el('p', 'q', '지하 1층'), ...rooms(2), ...([...visited].some(i => W.ROOMS[i].f === 3) || (M && W.ROOMS[M.room] && W.ROOMS[M.room].f === 3) ? [el('p', 'q', '지하 2층'), ...rooms(3)] : [])); box.scrollTop = 0; }
   }
   function next() { if (Meet.KINDS[draft.kind].need.some(n => draft[n] === undefined)) return drawPick(); const { kind, ...d } = draft; draft = null; const wait = Math.max(0, M.agreed - M.t), here = M; M.agreed = M.t + wait + 1; setTimeout(() => { if (M === here && !M.done) send({ t: 'say', k: kind, ...(d.who ? { w: d.who.i } : {}), ...(d.room !== undefined ? { r: d.room } : {}) }); }, wait * 1000); drawPick(); }
   // 결과: 가장 많이 뽑힌 사람은 학교 밖으로 쫓겨남
@@ -286,19 +288,25 @@
   const enterShade = () => { $('red').style.opacity = 0; G.dying = 0; G.dead = true; me.torch = 0; G.watch = 0; Object.assign(cam, { x: -99, z: -99, lx: me.x, lz: me.z }); $('actText').textContent = '다음 사람 보기'; $('act').dataset.t = 'watch'; $('act').classList.remove('info', 'alarm'); $('act').classList.add('on'); document.body.classList.add('ghosted'); roster(); };
   // ---- 줍기, 끼우기, 신고하기 ----
   function findTarget() {
-    if (G.chase) { const q = chaseTarget(); if (q !== undefined) return q; }
+    if (G.chase) { const q = chaseTarget(); if (q !== undefined) return q || (boss() || mine().code < 2 && !G.x[1] ? hatchTarget() : null); }
     for (const b of G.bodies) if (!W.gateOpen && Math.min(Math.hypot(b.x - me.x, b.z - me.z), Math.hypot(b.fx - me.x, b.fz - me.z)) < 2.1 && !W.sight(me.x, me.z, b.fx, b.fz).solid) return b;
     const near = (x, z, R) => { const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz); return d < R && (d < .7 || (dx * Math.sin(me.yaw) - dz * Math.cos(me.yaw)) / d > .55) && !W.sight(me.x, me.z, x, z).solid ? d : 0; };
-    let best = null, bd = 9; for (const f of G.fuses) if (!f.got && !W.gateOpen) { const d = near(f.x, f.z, 1.75); if (d && d < bd) { bd = d; best = f; } }
-    if (best && G.carry >= HOLD) best = 'full'; if (!best && !W.gateOpen) { let k = 9; for (const b of W.BOXES) if (!G.opened.has(b.id) && W.fl(b.cx) === W.fl(me.x)) { const d = near(b.cx, b.cz, 1.7); if (d && d < k && !W.sight(me.x, me.z, b.sx, b.sz).win) { k = d; best = b; } } } if ((!best || best.sx !== undefined) && G.carry && !G.put && !W.gateOpen && near(P.x - .1, P.z, 2)) best = 'panel'; return best;
+    const hatch = hatchTarget(); let best = null, bd = 9; for (const f of G.fuses) if (!f.got && !W.gateOpen) { const d = near(f.x, f.z, 1.75); if (d && d < bd) { bd = d; best = f; } }
+    if (best && G.carry >= HOLD) best = 'full'; if (!best && !W.gateOpen) { let k = 9; for (const b of W.BOXES) if (!G.opened.has(b.id) && W.fl(b.cx) === W.fl(me.x)) { const d = near(b.cx, b.cz, 1.7); if (d && d < k && !W.sight(me.x, me.z, b.sx, b.sz).win) { k = d; best = b; } } } if ((!best || best.sx !== undefined) && G.carry && !G.put && !W.gateOpen && near(P.x - .1, P.z, 2)) best = 'panel'; return hatch && (!best || best.sx !== undefined || best === 'full') ? hatch : best;
   }
+  function hatchDraw(items, lights, f) {
+    const h = G.hat, J = Engine.joint, A = h.d * Math.PI / 2, lamp = (x, y, c, r) => lights.push({ p: [x, y, h.z], c, r, b: [x - r, h.z - r, x + r, h.z + r], f: 0 }); if (f === 3) { items.push({ mesh: 'ladder', m: put3(h.x + W.OFF, 0, h.z, A) }); return lamp(h.x + W.OFF, 1.9, [.2, .3, .36], 3.4); }
+    const m = put3(h.x, 0, h.z, A), k = h.o ? Math.min(1, (G.t - h.o) / .7) : 0, o = k * k * (3 - 2 * k); items.push({ mesh: 'rim', m }, { mesh: 'lid', m: J(m, 0, .07, -.41, -o * 1.84) }); if (h.o) { if (k > .6) items.push({ mesh: 'rail', m }); lamp(h.x, .3, [.34 * o, .035 * o, .022 * o], 3); }
+  }
+  // 뚜껑문과 사다리
+  function hatchTarget() { const h = G.hat; if (!h) return null; const f = W.fl(me.x); if (f < 2 || Math.hypot(W.rx(me.x) - W.rx(h.x), me.z - h.z) > 1.75) return null; const dx = W.rx(h.x) - W.rx(me.x), dz = h.z - me.z, d = Math.hypot(dx, dz); if (d > .75 && (dx * Math.sin(me.yaw) - dz * Math.cos(me.yaw)) / d < .4) return null; return f === 3 ? { go: { k: 'hop' }, say: '사다리 올라가기' } : !h.o ? { go: { k: 'lid' }, say: '바닥의 뚜껑문 열기' } : G.t - h.o > .7 ? { go: { k: 'hop' }, say: '사다리 내려가기' } : null; }
   function act() {
     if (mode !== 'play' || !G.live) return; if (G.dead) { G.watch++; return; } if (!target || target === 'full') return; if (target.go) { send({ t: 'act', ...target.go }); if (target.go.k === 'open') return; target = null; return; }
     if (target.fx !== undefined) send({ t: 'act', k: 'rep', i: target.id }); else if (target.sx !== undefined) { G.opened.set(target.id, G.t); G.mineOpen = target.id; send({ t: 'act', k: 'open', i: target.id }); } else if (target === 'panel') { G.put = 1; G.busy = performance.now() + 400; send({ t: 'act', k: 'put' }); } else { target.got = true; G.carry++; G.busy = performance.now() + 500; send({ t: 'act', k: 'pick', i: target.id }); } target = null; goal();
   }
   // 매 화면마다: 사람들 움직임, 장면, 단추
   function play(dt) {
-    G.t += dt; motion(dt); scenes(dt); if (W.gateOpen && G.gate < 1) { G.power = Math.min(1, G.power + dt * .5); G.gate = Math.min(1, G.gate + dt * .55); if (G.gate === 1) bake(); }
+    G.t += dt; motion(dt); scenes(dt); if (callT > 0 && (callT -= dt) <= 0) $('call').classList.remove('on'); if (G.dip > 0) { G.dip = Math.max(0, G.dip - dt * 1.6); $('dip').style.opacity = Math.min(1, G.dip * 1.5); } if (W.gateOpen && G.gate < 1) { G.power = Math.min(1, G.power + dt * .5); G.gate = Math.min(1, G.gate + dt * .55); if (G.gate === 1) bake(); }
     if (G.dead || G.dying) return shade(dt); if (mode !== 'play') return; if (G.chase) chaseHud(dt); target = G.act ? null : findTarget(); const label = target && target.go ? target.say : target && target.fx !== undefined ? '신고하기' : G.put ? '끼우는 중' : target === 'panel' ? '퓨즈 끼우기' : target === 'full' ? '두 개까지만 들 수 있어요' : target && target.sx !== undefined ? `${W.BOXKIND[target.k].name} 열기` : target ? '퓨즈 줍기' : '';
     if ($('act').dataset.t !== label) { $('act').dataset.t = label; $('actText').textContent = label; $('act').classList.toggle('on', !!label); $('act').classList.toggle('info', target === 'full' || label === '끼우는 중'); $('act').classList.toggle('alarm', label === '신고하기' || !!(target && target.hot)); }
   }
@@ -342,7 +350,7 @@
     const tx = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0), ty = (held.has('up') ? 1 : 0) - (held.has('down') ? 1 : 0), q = 1 - Math.exp(-dt * 13);
     turn += (tx * 3.6 - turn) * q; tilt += (ty * 2 - tilt) * q; me.yaw += turn * dt * opt.look / 100; me.pitch = Math.max(-1.25, Math.min(1.25, me.pitch + tilt * dt * opt.look / 100));
     let mx = (held.has('d') ? 1 : 0) - (held.has('a') ? 1 : 0) + stick.x, mz = (held.has('w') ? 1 : 0) - (held.has('s') ? 1 : 0) - stick.y; if (stuck) mx = mz = 0; const m = Math.hypot(mx, mz); if (m > 1) { mx /= m; mz /= m; }
-    const burst = G.chase && !boss() && G.x[2], run = boss() ? false : burst && m > .1 ? ((me.wind = 1), (me.spent = false), true) : AI.breathe(me, (held.has('run') || runLock) && mz > .3, m > .1, dt); wind(); const sp = boss() ? (G.x[0] > 0 || G.x[1] > 1.2 ? Chase.R.dazed : G.x[2] ? Chase.R.carry : G.gw) : burst ? Chase.R.burst : run ? 4.3 : 2.3, c = Math.cos(me.yaw), s = Math.sin(me.yaw), gx = (c * mx + s * mz) * sp, gz = (s * mx - c * mz) * sp, a = 1 - Math.exp(-dt * 9);
+    const burst = G.chase && !boss() && G.x[2], run = boss() ? false : burst && m > .1 ? ((me.wind = 1), (me.spent = false), true) : AI.breathe(me, (held.has('run') || runLock) && mz > .3, m > .1, dt); wind(); const sp = boss() ? (G.x[0] > 0 || G.x[1] > 1.2 ? Chase.R.dazed : G.x[2] ? Math.min(Chase.R.carry, G.gw) : G.gw) : burst ? Chase.R.burst : run ? 4.3 : 2.3, c = Math.cos(me.yaw), s = Math.sin(me.yaw), gx = (c * mx + s * mz) * sp, gz = (s * mx - c * mz) * sp, a = 1 - Math.exp(-dt * 9);
     me.vx += (gx - me.vx) * a; me.vz += (gz - me.vz) * a;
     let ax = 0, az = 0; for (const o of G.agents) if (!o.gone) { const dx = me.x - o.x, dz = me.z - o.z, d = Math.hypot(dx, dz); if (d < .62 && d > .001) { ax += dx / d * (.62 - d) * 6; az += dz / d * (.62 - d) * 6; } }
     const [x, z] = W.move(me.x, me.z, (me.vx + ax) * dt, (me.vz + az) * dt, .27); if (boss() && z > 37.2) { me.vz = 0; return play(dt); } if (stuck) { me.vx = me.vz = 0; return play(dt); } const d = Math.hypot(W.rx(x) - W.rx(me.x), z - me.z); me.x = x; me.z = z;
@@ -403,6 +411,7 @@
     const lights0 = [], blobs = opt.gore ? G.stains.slice() : [], flares = [], spots = [];
     if (mode !== 'title') for (const s of G.scenes) devour(items, blobs, s);
     if (mode !== 'title') for (const b of G.bodies) corpse(items, spots, flares, b, eye);
+    if (G.hat && mode !== 'title' && here > 1) hatchDraw(items, lights0, here);
     if (G.chase && mode !== 'title') chaseDraw(items, blobs, lights0, eye, yaw);
     if (!boss() && (mode === 'play' || mode === 'map' || mode === 'set')) { const V = G.dead ? { x: cam.lx, z: cam.lz } : me, hf = Math.atan(Math.tan((narrow ? 1.35 : 1.13) / 2) * Math.hypot(1, innerWidth / innerHeight)); Gimmick.update(mode === 'play' ? Math.min(.1, Math.max(0, time - gimT)) : 0, { x: V.x, z: V.z, yaw, cos: Math.cos(Math.min(1.5, hf + .06)), torch: me.torch > .4, time, eye }); Gimmick.draw(items, blobs, { put3, body, joint: Engine.joint, color: G.mine[1], scaled: put3 }); } gimT = time;
     const acting = new Set(G.scenes.map(s => s.by));

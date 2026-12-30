@@ -46,7 +46,7 @@ const Meet = (() => {
       say(a, told.has('me') ? (rand() < .5 ? 'skip' : 'idk') : 'me', { room: b.place });
     }
     function ghostPlan(b) { // 귀신: 사건이 난 방에 있었으면 다른 곳을 대고, 가끔 남을 몰아감
-      const a = b.a, tr = a.trail.filter(t => a.clock - t.t1 < 60).map(t => t.id), safe = tr.filter(i => i !== room && !near(i, room)); if (near(b.place, room)) { b.place = safe.length ? safe[safe.length - 1] : pick(W.ROOMS.filter(r => !['hall', 'void', 'stairs'].includes(r.kind) && !near(r.id, room))).id; b.lied = true; }
+      const a = b.a, tr = a.trail.filter(t => a.clock - t.t1 < 60).map(t => t.id), safe = tr.filter(i => i !== room && !near(i, room)); if (near(b.place, room)) { b.place = safe.length ? safe[safe.length - 1] : pick(W.ROOMS.filter(r => r.f < 3 && !['hall', 'void', 'stairs'].includes(r.kind) && !near(r.id, room))).id; b.lied = true; }
       const H = a.habit, first = H ? H.say(a === by ? rr(1.2, 3) : rr(3, 14)) : a === by ? rr(1.2, 3) : rr(3, 14), seen = others(a).filter(o => { const s = a.saw.get(o); return s && a.clock - s.t < 40; });
       const by2 = seen.filter(o => near(a.saw.get(o).id, room)), fall = by2.length ? by2 : seen; if (rand() < .4 && fall.length) { const o = pick(fall); later(b, first, () => say(a, 'saw', { who: o, room: rand() < (by2.length ? .75 : .3) ? room : a.saw.get(o).id })); } else later(b, first, () => say(a, rand() < .8 ? 'me' : 'idk', { room: b.place }));
       later(b, rr(14, 30), () => { const h = others(a).map(o => [o, M.heat.get(o)]).sort((x, y) => y[1] - x[1])[0]; if (h && h[1] > .8 && rand() < .6) say(a, 'accuse', { who: h[0] }); else say(a, pick(['skip', 'ask', 'idk']), { who: pick(others(a)) }); });
