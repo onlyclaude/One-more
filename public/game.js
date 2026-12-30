@@ -179,7 +179,7 @@
   function chaseHud(dt) {
     if (toastT > 0 && (toastT -= dt) <= 0) $('toast').classList.remove('on'); G.swing = Math.max(0, (G.swing || 0) - dt); for (const s of G.st.values()) if (s.left > 0) s.left = Math.max(.1, s.left - dt); if ((teamT -= dt) < 0) { teamT = 1; team(); }
     const my = mine(), lvl = boss() || G.dead ? 0 : G.x[0]; G.dread += ((lvl ? .14 + lvl * .16 : 0) - G.dread) * Math.min(1, dt * 3); $('fear').style.opacity = G.dread < .01 ? 0 : G.dread * (.78 + .22 * Math.sin(time * (2 + lvl * 2.2))); $('flash').style.opacity = boss() ? Math.min(.96, Math.max(0, G.x[0] / 1.6)) : 0;
-    const w = !boss() && G.x[1], n = boss() && G.x[1] > 0 ? 1 - Math.min(1, G.x[1] / 2.8) : 0, on = !!w || n > 0; $('work').classList.toggle('on', on); if (on) $('work').firstElementChild.style.transform = `scaleX(${w ? w / 100 : n})`;
+    const w = !boss() && G.x[1], n = boss() && G.x[1] > 0 ? 1 - Math.min(1, G.x[1] / Chase.R.coolHit) : 0, on = !!w || n > 0; $('work').classList.toggle('on', on); if (on) $('work').firstElementChild.style.transform = `scaleX(${w ? w / 100 : n})`;
     if ((my.code === 4 || my.code === 5) && !boss()) { const b = W.BOXES[my.box]; if (b) { const out = Math.atan2(b.sx - b.cx, -(b.sz - b.cz)), d = Math.atan2(Math.sin(me.yaw - out), Math.cos(me.yaw - out)); me.yaw = out + Math.max(-.6, Math.min(.6, d)); me.pitch = Math.max(-.35, Math.min(.35, me.pitch)); } }
   }
   // 서 있지 않을 때의 눈 위치
