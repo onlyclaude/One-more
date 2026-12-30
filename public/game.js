@@ -319,7 +319,7 @@
   // ---- 줍기, 끼우기, 신고하기 ----
   function findTarget() {
     if (G.chase) { const q = chaseTarget(); if (q !== undefined) return q || (boss() && !G.x[2] && !G.x[5] && G.x[0] <= 0 && workTarget()) || (boss() || mine().code < 2 && !G.x[1] ? hatchTarget() : null); const w = workTarget(); if (w) return w; }
-    for (const b of G.bodies) if (!W.gateOpen && Math.min(Math.hypot(b.x - me.x, b.z - me.z), Math.hypot(b.fx - me.x, b.fz - me.z)) < 2.1 && !W.sight(me.x, me.z, b.fx, b.fz).solid) return b;
+    if (!G.chase) for (const b of G.bodies) if (!W.gateOpen && Math.min(Math.hypot(b.x - me.x, b.z - me.z), Math.hypot(b.fx - me.x, b.fz - me.z)) < 2.1 && !W.sight(me.x, me.z, b.fx, b.fz).solid) return b;
     const near = (x, z, R) => { const dx = x - me.x, dz = z - me.z, d = Math.hypot(dx, dz); return d < R && (d < .7 || (dx * Math.sin(me.yaw) - dz * Math.cos(me.yaw)) / d > .55) && !W.sight(me.x, me.z, x, z).solid ? d : 0; };
     const hatch = hatchTarget(); let best = null, bd = 9; for (const f of G.fuses) if (!f.got && !W.gateOpen) { const d = near(f.x, f.z, 1.75); if (d && d < bd) { bd = d; best = f; } }
     if (best && G.carry >= HOLD) best = 'full'; if (!best && !W.gateOpen) { let k = 9; for (const b of W.BOXES) if (!G.opened.has(b.id) && W.fl(b.cx) === W.fl(me.x)) { const d = near(b.cx, b.cz, 1.7); if (d && d < k && !W.sight(me.x, me.z, b.sx, b.sz).win) { k = d; best = b; } } } if ((!best || best.sx !== undefined) && G.carry && !G.put && !W.gateOpen && near(P.x - .1, P.z, 2)) best = 'panel'; return hatch && (!best || best.sx !== undefined || best === 'full') ? hatch : best;
