@@ -3,8 +3,9 @@
 const Chase = (() => {
   const W = typeof World !== 'undefined' ? World : require('./world.js'), A = typeof AI !== 'undefined' ? AI : require('./ai.js');
   // 학생이 적을수록 귀신이 느리고 오래 버틸 수 있음. walk는 학생 1명부터, lock은 2명부터의 값
+  // fuse 정문을 여는 데 필요한 퓨즈(학생 1명부터), spare 그보다 더 놓아 두는 퓨즈
   // reach 닿는 거리, walk 귀신 걸음, carry 사람을 든 걸음, lock 가둔 뒤 버티는 시간(첫 번째, 두 번째), bleed 쓰러진 채 버티는 시간
-  const R = { reach: 1.95, walk: [2.6, 2.7, 2.9, 3.2, 3.5, 3.6], carry: 3, dazed: 1.2, burst: 5.3, coolHit: 2.8, coolMiss: 1.4, lock: [[120, 90], [100, 70], [80, 50], [65, 40]], bleed: 80, heal: 5, raise: 3, free: 1.6, sprint: 2.4, lung: 10, stare: .8, blind: 2.6, immune: 15 };
+  const R = { reach: 1.95, walk: [2.6, 2.7, 2.9, 3.2, 3.5, 3.6], carry: 3, fuse: [3, 4, 6, 9, 11, 13], spare: 9, dazed: 1.2, burst: 5.3, coolHit: 2.8, coolMiss: 1.4, lock: [[120, 90], [100, 70], [80, 50], [65, 40]], bleed: 80, heal: 5, raise: 3, free: 1.6, sprint: 2.4, lung: 10, stare: .8, blind: 2.6, immune: 15 };
   const rand = Math.random, rr = (a, b) => a + (b - a) * rand(), real = (a, b) => Math.hypot(W.rx(a.x) - W.rx(b.x), a.z - b.z, W.height(a.x, a.z) - W.height(b.x, b.z)), LOCKERS = W.BOXES.filter(b => b.k === 0);
   const same = (a, b) => W.fl(a.x) === W.fl(b.x), clear = (a, b) => same(a, b) && !W.hidden(a.x, a.z, b.x, b.z), front = b => ({ x: b.sx, z: b.sz }), viewOf = a => a.human && a.player ? a.player.view ?? a.yaw : a.yaw + a.head, facing = (a, b) => { const y = viewOf(a), dx = W.rx(b.x) - W.rx(a.x), dz = b.z - a.z, d = Math.hypot(dx, dz) || .01; return (dx * Math.sin(y) - dz * Math.cos(y)) / d; };
 
