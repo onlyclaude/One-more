@@ -60,7 +60,7 @@ const Gimmick = (() => {
   const lit = (x, z, far, cos) => v.torch && (q => q.d < far && q.c > cos)(facing(x, z)), den = n => W.ROOMS.find(r => r.f === 3 && r.name === n);
   const DR = { flip: den('뒤집힌 교실'), dolls: den('인형방'), last: den('마지막 교시'), wood: den('교복 숲'), belly: den('배 속'), hands: den('손의 방'), heap: den('책상 무덤') };
   function deep(dt) {
-    if (W.fl(v.x) !== 3) { S.deep = null; return; } const E = S.deep ||= { t: 0, up: { a: rnd(0, 6), head: 0 }, big: { s: .7, was: false, a: 0 }, sit: D.seats.map(([x, z]) => ({ x, z, head: 0, up: false })), stare: 0, in: false, visits: 0, cloth: D.cloths.map(([x, z, a]) => ({ x, z, a, k: 0, kx: 0, kz: 0 })), man: Math.floor(rnd(0, D.cloths.length)), arms: D.arms.map(() => 0), eye: D.eyes.map(() => 1), twin: null, twinAt: rnd(6, 14), peek: 0 }; E.t += dt; const wrapTo = (a, w, m) => Math.max(-m, Math.min(m, wrap(w - a)));
+    if (W.fl(v.x) !== 3) { S.deep = null; return; } const E = S.deep ||= { t: 0, up: { a: rnd(0, 6), head: 0 }, big: { s: .7, was: false, a: 0 }, sit: D.seats.map(([x, z]) => ({ x, z, head: 0, up: false })), stare: 0, in: false, visits: 0, cloth: D.cloths.map(([x, z, a]) => ({ x, z, a, k: 0, kx: 0, kz: 0 })), man: Math.floor(rnd(0, D.cloths.length)), arms: D.arms.map(() => 0), twin: null, twinAt: rnd(6, 14), peek: 0 }; E.t += dt; const wrapTo = (a, w, m) => Math.max(-m, Math.min(m, wrap(w - a)));
     // 천장에 거꾸로 선 사람: 언제나 나를 향해 돌아섬
     if (inside(DR.flip) || Math.hypot(v.x - B2 - 16, v.z - 9) < 12) { const x = B2 + 20.6, z = 6.2; if (!seen(x, z, 20)) E.up.a = toMe(x, z); }
     // 볼 때마다 커지는 인형
@@ -72,8 +72,6 @@ const Gimmick = (() => {
     { const c = E.cloth[E.man]; if (c && !seen(c.x, c.z, 13) && inside(DR.wood) && Math.random() < dt * .35) { const near = E.cloth.map((q, i) => [Math.hypot(q.x - v.x, q.z - v.z), i]).filter(q => q[0] > 1.6 && q[0] < 5 && !seen(E.cloth[q[1]].x, E.cloth[q[1]].z, 13)); if (near.length) E.man = near[Math.floor(Math.random() * near.length)][1]; } }
     // 팔: 가까이 가면 뻗고, 불을 비추면 움츠러듦
     D.arms.forEach(([x, y, z, a, fl], i) => { const q = facing(x, z), t = q.d > 3.4 ? .42 : lit(x, z, 5, .94) ? .1 : q.d < 2.2 ? 1 : .55; E.arms[i] += (t - E.arms[i]) * Math.min(1, dt * (t > E.arms[i] ? 2.6 : 7)); });
-    // 눈: 똑바로 비추면 감음
-    D.eyes.forEach(([x, y, z], i) => { const w = lit(x, z, 7, .975) || (E.t * 1.3 + i * 1.7) % 9 < .16 ? 0 : 1; E.eye[i] += (w - E.eye[i]) * Math.min(1, dt * (w ? 3 : 14)); });
     // 복도 끝에 서 있는 나
     const T = E.twin; if (!T) { if ((E.twinAt -= dt) < 0) { const r = W.roomAt(v.x, v.z); E.twinAt = 1.5; if (r && r.kind === 'hall' && r.x1 - r.x0 > 9) { const dir = Math.sin(v.yaw) > .75 ? 1 : Math.sin(v.yaw) < -.75 ? -1 : 0, x = dir > 0 ? r.x1 - 1.1 : r.x0 + 1.1; if (dir && Math.abs(x - v.x) > 11) E.twin = { x, z: (r.z0 + r.z1) / 2, t: 0, out: 0 }; } } }
     else { T.t += dt; const d = Math.hypot(T.x - v.x, T.z - v.z); if (!T.out && (d < 8 || lit(T.x, T.z, 13, .99) && T.t > 1.2 || T.t > 9 || W.sight(v.x, v.z, T.x, T.z).solid)) T.out = .001; if (T.out && (T.out += dt) > .3) { E.twin = null; E.twinAt = rnd(22, 45); } }
@@ -87,8 +85,6 @@ const Gimmick = (() => {
     E.cloth.forEach((c, i) => { if (!near(c.x, c.z, 13)) return; const sw = Math.sin(t * .8 + i * 1.9) * .03, m = J(put3(c.x, 2.9, c.z, c.a), 0, 0, 0, 0, 0, 0), ca = Math.cos(c.a), sa = Math.sin(c.a), lx = c.kx * ca - c.kz * sa, lz = c.kx * sa + c.kz * ca; { const q = J(m, 0, 0, 0, -lz * .8 + sw, 0, lx * .8 + sw); for (let n = 8; n < 11; n++) q[n] *= .5; add('cloth', q); } if (i === E.man) { const b = put3(c.x, 0, c.z, toMe(c.x, c.z)); add('man', b); } });
     D.sacs.forEach(([x, y, z, r], i) => { if (!near(x, z, 16)) return; const k = 1 + .09 * Math.pow(Math.max(0, Math.sin(t * 1.9 + i)), 3) + .03 * Math.sin(t * .7 + i * 2); add('sac', T.scaled(x, y, z, i, r * k)); });
     D.arms.forEach(([x, y, z, a, fl], i) => { const k = E.arms[i]; if (!near(x, z, 12)) return; const w = wrap(toMe(x, z) - a), yaw = fl ? toMe(x, z) : a + Math.max(-.8, Math.min(.8, w)) * k, m = fl ? J(put3(x, -.35, z, yaw), 0, 0, 0, -Math.PI / 2 + .25 + .2 * Math.sin(t * 1.1 + i), 0) : J(put3(x, y, z, yaw), 0, 0, 0, Math.sin(t * 1.3 + i * 2) * .14 * k, 0); add('arm', J(m, 0, 0, (k - 1) * .85, 0, 0, Math.sin(t * .9 + i) * .4)); });
-    D.eyes.forEach(([x, y, z, a, s], i) => { const o = E.eye[i]; if (o < .12 || !near(x, z, 13)) return; if (a !== null) { const nx = Math.sin(a), nz = Math.cos(a); if ((v.x - x) * nx + (v.z - z) * nz < .1) return; } const w = toMe(x, z), dy = Math.atan2(1.55 - y, Math.hypot(v.x - x, v.z - z)), j = Math.sin(Math.floor(t * 2.3 + i * 3.7) * 12.9) * .05, m = T.scaled(x, y, z, w + j, s), q = J(m, 0, 0, 0, -dy, 0); for (let c = 4; c < 8; c++) q[c] *= o; add('eyeB', q); });
-    D.plates.forEach(([x, y, z], i) => { if (near(x, z, 9)) add('eyeB', J(T.scaled(x, y, z, toMe(x, z), .05), 0, 0, 0, -.5, 0)); });
     if (near(B2 + 27, 34.4, 9) && E.peek > .05) { const w = toMe(B2 + 27, 34.4), m = put3(B2 + 27 + Math.sin(w) * (1.2 + E.peek * .55), .95, 34.4 + Math.cos(w) * (1 + E.peek * .45), w); add('manHead', J(m, 0, 0, 0, .1, 0, .5)); }
     if (E.twin) { const w = E.twin, o = w.out ? 1 - w.out / .3 : Math.min(1, w.t * 3), l = []; T.body(l, w.x, w.z, toMe(w.x, w.z), T.color, { stride: 0, amp: 0, head: 0, torch: null, breath: t, glow: .25 }); for (const i of l) items.push({ ...i, fade: o, noShadow: true }); }
   }
