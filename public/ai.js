@@ -204,6 +204,8 @@ const AI = (() => {
     const q = 1 - Math.exp(-dt * 8); a.vx += (mvx - a.vx) * q; a.vz += (mvz - a.vz) * q;
     // 서로 겹치지 않게 비켜 줌
     let px = 0, pz = 0; for (const o of G.people) { if (o === a || o.gone) continue; const dx = a.x - o.x, dz = a.z - o.z, d = Math.hypot(dx, dz); if (d < .75 && d > .001) { const f = (.75 - d) * 3.2; px += dx / d * f - dz / d * f * .5; pz += dz / d * f + dx / d * f * .5; } }
+    for (const o of G.solids || []) { if (W.fl(o.x) !== W.fl(a.x)) continue; const dx = a.x - o.x, dz = a.z - o.z, d = Math.hypot(dx, dz); if (d < .72 && d > .001) { px += dx / d * (.72 - d) * 6; pz += dz / d * (.72 - d) * 6; } }
+    if (a.wary && !a.ghost) for (const o of a.wary) { const dx = a.x - o.x, dz = a.z - o.z, d = Math.hypot(dx, dz); if (d < 1 && d > .001) { const f = (1 - d) * 4.5; px += dx / d * f - dz / d * f * .7; pz += dz / d * f + dx / d * f * .7; } } // 눈에 띈 덫은 비켜 감
     const [x, z] = W.move(a.x, a.z, (a.vx + px) * dt, (a.vz + pz) * dt, R, G.gateOpen), mv = Math.hypot(W.rx(x) - W.rx(a.x), z - a.z); a.x = x; a.z = z;
     a.stride += mv * (a.run ? .775 : .975); a.amp += (Math.min(1, mv / dt / 2) - a.amp) * (1 - Math.exp(-dt * 9)); const ft = Math.floor(a.stride + .25); if (ft !== a.foot) { a.foot = ft; if (a.amp > .25) G.on('step', a); }
   }
